@@ -22,7 +22,7 @@ const sized = (max) => {
 let loopId = 0, lastTime = -1, lastPaint = 0, fresh = false, frames = 0;
 function watchFrames(v) { // rVFC memberi tahu frame baru; tanpa itu pakai currentTime
   if (!v.requestVideoFrameCallback) return;
-  const tick = () => { if (vid?.el !== v) return; fresh = true; v.requestVideoFrameCallback(tick); };
+  const tick = (_, m) => { if (vid?.el !== v) return; fresh = true; v.mt = m?.mediaTime; v.requestVideoFrameCallback(tick); };
   v.requestVideoFrameCallback(tick);
 }
 function paintFrame() {
@@ -53,6 +53,90 @@ function loop(now) {
   }
   if (!v.paused) syncBar();
 }
+
+/* ---------- Stabilisasi ---------- */
+const stabOpt = { smooth: 30, maxZoom: 1.25, lock: false, bypass: false, rs: 0, dir: 'down' };
+const READOUT = { down: [0, 1, 'Top to bottom'], up: [0, -1, 'Bottom to top'], right: [1, 0, 'Left to right'], left: [-1, 0, 'Right to left'] };
+const resolveStab = () => { const s = vid.stab; Object.assign(s, Stab.solve(s.C, s.W, s.H, stabOpt)); };
+Engine.prototype.stab = () => { // di prototype: tetap ada bila engine dibuat ulang
+  const s = vid?.stab, v = vid?.el;
+  if (!s || stabOpt.bypass) return null;
+  const i = !v.paused && v.mt !== undefined ? Math.round(v.mt * s.fps) : Math.floor(v.currentTime * s.fps + .01);
+  const at = n => s.list[Math.max(0, Math.min(s.list.length - 1, n))];
+  return { Cur: at(i), Prev: at(i - 1), Next: at(i + 1), zoom: s.zoom, ratio: stabOpt.rs, dir: READOUT[stabOpt.dir].slice(0, 2) };
+};
+function measureFps(v) { // browser tidak memberi fps: putar sebentar, hitung dari rVFC
+  if (!v.requestVideoFrameCallback) return Promise.resolve(30);
+  return new Promise(ok => {
+    let first, fps = 30;
+    const done = () => { clearTimeout(timer); v.pause(); ok([23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 120].find(r => Math.abs(r - fps) / r < .0006) || [24, 25, 30, 50, 60, 120].find(r => Math.abs(r - fps) / r < .04) || fps); };
+    const timer = setTimeout(done, 3000);
+    const tick = (_, m) => {
+      first ||= m;
+      const dt = m.mediaTime - first.mediaTime;
+      if (dt > 0) fps = (m.presentedFrames - first.presentedFrames) / dt;
+      dt > 1 || v.ended ? done() : v.requestVideoFrameCallback(tick);
+    };
+    v.requestVideoFrameCallback(tick); v.play().catch(done);
+  });
+}
+async function analyze() {
+  const owner = vid; owner.el.pause();
+  let stop = false;
+  const pct = el('b', { textContent: '0%' }), prog = el('progress', { max: 1, value: 0 });
+  const cancel = () => { stop = true; };
+  const d = el('dialog', { id: 'vprog', oncancel: e => { e.preventDefault(); cancel(); } }, el('p', {}, 'Analyzing motion ', pct), prog, el('menu', {}, btn('Cancel', cancel)));
+  document.body.append(d); d.showModal();
+  const v = el('video', { preload: 'auto', muted: true, playsInline: true, className: 'vsrc' }), c = el('canvas');
+  const wait = type => Promise.race([once(v, type), new Promise((_, no) => setTimeout(() => no(new Error('the video stopped responding')), 10000))]);
+  try {
+    document.body.append(v);
+    const loaded = wait('loadeddata'); v.src = owner.url; v.load(); await loaded;
+    const fps = await measureFps(v), dur = owner.el.duration, N = Math.max(1, Math.floor(dur * fps + .01));
+    const k = Math.min(1, 360 / Math.max(v.videoWidth, v.videoHeight));
+    const W = c.width = Math.round(v.videoWidth * k), H = c.height = Math.round(v.videoHeight * k);
+    const g = c.getContext('2d', { willReadFrequently: true }), moves = [null];
+    let prev;
+    for (let i = 0; i < N && !stop && vid === owner; i++) {
+      const seeked = wait('seeked'); v.currentTime = Math.min(dur - .001, (i + .5) / fps); await seeked;
+      g.drawImage(v, 0, 0, W, H);
+      const px = g.getImageData(0, 0, W, H).data, gray = new Float32Array(W * H);
+      for (let p = 0; p < W * H; p++) gray[p] = (px[p*4] * .2126 + px[p*4+1] * .7152 + px[p*4+2] * .0722) / 255;
+      const next = Stab.pyramid(gray, W, H);
+      if (prev) moves.push(Stab.motion(prev, next));
+      prev = next; prog.value = (i + 1) / N; pct.textContent = Math.floor(prog.value * 100) + '%';
+    }
+    if (!stop && vid === owner) {
+      if (N > 1 && !moves.some(Boolean)) toast('Not enough detail to track this clip');
+      else { owner.stab = { C: Stab.trajectory(moves), W, H, fps }; resolveStab(); }
+    }
+  } catch (e) { toast('Analysis failed: ' + e.message); }
+  finally {
+    v.pause(); v.removeAttribute('src'); v.load(); v.remove(); c.width = c.height = 0; d.close(); d.remove();
+    if (vid === owner) { panel(); render(); }
+  }
+}
+function stabSection() {
+  const range = (key, label, min, max, step, fmt) => {
+    const out = el('output', { value: fmt(stabOpt[key]) });
+    const input = el('input', { type: 'range', min, max, step, value: stabOpt[key], ariaLabel: label });
+    input.oninput = () => { stabOpt[key] = +input.value; out.value = fmt(stabOpt[key]); resolveStab(); render(); };
+    return el('label', { className: 'sl' }, label, out, input);
+  };
+  const check = (key, label) => {
+    const input = el('input', { type: 'checkbox', checked: stabOpt[key] });
+    input.onchange = () => { stabOpt[key] = input.checked; resolveStab(); render(); };
+    return el('label', { className: 'check' }, input, label);
+  };
+  const dir = el('select', { ariaLabel: 'Readout direction' }, ...Object.entries(READOUT).map(([value, d]) => el('option', { value, textContent: d[2], selected: value === stabOpt.dir })));
+  dir.onchange = () => { stabOpt.dir = dir.value; render(); };
+  return sec('Stabilize', row(btn(vid.stab ? 'Analyze again' : 'Analyze Video', analyze)),
+    ...(vid.stab ? [range('smooth', 'Smoothness', 10, 60, 1, String), range('maxZoom', 'Max Zoom', 1, 1.5, .01, v => v.toFixed(2) + '×'),
+      range('rs', 'Rolling Shutter', 0, 1, .05, v => v ? v.toFixed(2) : 'Off'), el('label', {}, 'Readout direction ', dir),
+      check('lock', 'Lock Rotation'), check('bypass', 'Bypass')] : [note('Reduces camera shake. The frame is zoomed slightly to hide the edges.')]));
+}
+const vCrop = TABS.Crop;
+TABS.Crop = () => isVideo() && vid && !onPts() ? [stabSection(), ...vCrop()] : vCrop();
 
 /* ---------- Playback bar ---------- */
 const P_PLAY = 'M7 5l12 7-12 7z', P_PAUSE = 'M8 5v14M16 5v14';
