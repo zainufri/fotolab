@@ -1,7 +1,7 @@
 // Culling, album, copy/paste/sync, preset, history, snapshot
 const GROUPS = {
   Light: 'exposure contrast highlights shadows whites blacks', Effects: 'texture clarity dehaze vignette grain',
-  Color: 'temp tint vibrance saturation bw phue psat plum prange ' + [0,1,2,3,4,5,6,7].map(i => `h${i} s${i} l${i} bw${i}`).join(' ') + ' ' + [0,1,2,3].map(i => `g${i}h g${i}s g${i}l`).join(' '),
+  Color: 'gblend gbal temp tint vibrance saturation bw phue psat plum prange ' + [0,1,2,3,4,5,6,7].map(i => `h${i} s${i} l${i} bw${i}`).join(' ') + ' ' + [0,1,2,3].map(i => `g${i}h g${i}s g${i}l`).join(' '),
   Detail: 'sharp srad sdetail smask nrl nrc', Optics: 'distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs',
   Curves: 'curves', PointColor: 'point', Masks: 'masks', Heals: 'heals', Crop: 'crop'
 };
@@ -13,7 +13,7 @@ const extract = (e, groups) => groups.reduce((o, g) => {
 }, { adj: {}, other: {} });
 const core = e => { const { history, snapshots, hi, ...s } = e; return structuredClone(s); };
 const MAX_HISTORY = 40;
-const NAMES = { temp: 'Temp', tint: 'Tint', exposure: 'Exposure', sharp: 'Sharpening', nrl: 'Noise', nrc: 'Color noise', vmid: 'Vignette', vround: 'Vignette', vfeather: 'Vignette', gsize: 'Grain', grough: 'Grain', ca: 'Aberration', lutamt: 'LUT' };
+const NAMES = { temp: 'Temp', tint: 'Tint', exposure: 'Exposure', sharp: 'Sharpening', nrl: 'Noise', nrc: 'Color noise', vmid: 'Vignette', vround: 'Vignette', vfeather: 'Vignette', gsize: 'Grain', grough: 'Grain', ca: 'Aberration', lutamt: 'LUT', gblend: 'Blending', gbal: 'Balance' };
 const PARTS = { masks: 'Mask', heals: 'Heal', crop: 'Crop', curves: 'Curve', point: 'Point color', quad: 'Upright', lutId: 'LUT' };
 function labelOf(a, b) {
   const n = Object.keys(PARTS).filter(k => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)).map(k => PARTS[k]);
@@ -124,16 +124,22 @@ function leftUI() {
     } catch { alert('Invalid preset file.'); }
   } });
   const exportPreset = p => { const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ name: p.name, data: p.data })], { type: 'application/json' })), download: p.name+'.json' }); a.click(); };
-  const del = (store, list, x) => btn('×', async () => { if (!await ask(`Delete ${x.name}?`)) return; await DB.del(store, x.id); list.splice(list.indexOf(x), 1); if (album === x.id) album = null; strip(); leftUI(); });
+  const act = (path, label, fn) => el('button', { className: 'act', innerHTML: svg(path), title: label, ariaLabel: label, onclick: fn });
+  const item = (main, ...acts) => el('div', { className: 'item' }, main, ...acts);
+  const TRASH = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', PLUS = 'M12 5v14M5 12h14', MINUS = 'M5 12h14', DOWN = 'M12 4v11M7 10l5 5 5-5M5 20h14';
+  const del = (store, list, x) => act(TRASH, `Delete ${x.name}`, async () => { if (!await ask(`Delete ${x.name}?`)) return; await DB.del(store, x.id); list.splice(list.indexOf(x), 1); if (album === x.id) album = null; strip(); leftUI(); });
   const snaps = cur?.edit.snapshots || [];
   $('#left').replaceChildren(
     sec('Album', btn('All photos', () => { album = null; strip(); leftUI(); }, !album),
-      ...albums.map(a => row(btn(a.name, () => { album = a.id; strip(); leftUI(); }, album === a.id), btn(cur?.albums.includes(a.id) ? '−' : '+', () => toggleAlbum(a)), del('albums', albums, a))),
+      ...albums.map(a => item(btn(a.name, () => { album = a.id; strip(); leftUI(); }, album === a.id), act(cur?.albums.includes(a.id) ? MINUS : PLUS, cur?.albums.includes(a.id) ? 'Remove from album' : 'Add to album', () => toggleAlbum(a)), del('albums', albums, a))),
       btn('+ Album', async () => { const name = await ask('Album name', ''); if (!name) return; const a = { id: uid(), name }; await DB.put('albums', a); albums.push(a); leftUI(); })),
-    sec('Preset', ...presets.map(p => row(btn(p.name, async () => { if (cur) { await applyTo(cur, p.data, 'Preset '+p.name); render(); panel(); } }), btn('⤓', () => exportPreset(p)), del('presets', presets, p))),
-      row(btn('Save', async () => { const g = cur && await choose('Save preset'), name = g && await ask('Preset name', ''); if (name) addPreset({ name, data: extract(cur.edit, g) }); }), btn('Import', () => file.click())), file),
-    sec('Snapshot', ...snaps.map((s, i) => row(btn(s.name, () => { commitNow(); restore(s.s); record(cur, 'Snapshot: ' + s.name); }), btn('×', () => { snaps.splice(i, 1); baseChanged(); leftUI(); }))),
-      btn('+ Snapshot', async () => { const name = cur && await ask('Snapshot name', ''); if (name) { snaps.push({ name, s: core(cur.edit) }); baseChanged(); leftUI(); } })),
+    sec('Preset', ...presets.map(p => item(btn(p.name, async () => { if (cur) { await applyTo(cur, p.data, 'Preset '+p.name); render(); panel(); } }), act(DOWN, 'Export preset', () => exportPreset(p)), del('presets', presets, p))),
+      el('div', { className: 'item two' }, btn('Save', async () => { const g = cur && await choose('Save preset'), name = g && await ask('Preset name', ''); if (name) addPreset({ name, data: extract(cur.edit, g) }); }), btn('Import', () => file.click())), file),
+    sec('Snapshot',
+      ...(snaps.length ? [] : [el('p', { className: 'note', textContent: 'Save the current look to return to it later.' })]),
+      ...snaps.map(s => item(btn(s.name, () => { commitNow(); restore(s.s); record(cur, 'Snapshot: ' + s.name); toast(`Applied ${s.name}`); }),
+        act(TRASH, `Delete ${s.name}`, async () => { if (!await ask(`Delete ${s.name}?`)) return; snaps.splice(snaps.indexOf(s), 1); baseChanged(); leftUI(); }))),
+      btn('+ Snapshot', async () => { const name = cur && await ask('Snapshot name', `Snapshot ${snaps.length + 1}`); if (name) { snaps.push({ name, s: core(cur.edit) }); baseChanged(); leftUI(); } })),
     sec('History', ...(cur?.edit.history || []).map((h, i) => {
       const now = activeAt(cur.edit), b = btn(`${h.label} · ${new Date(h.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, () => jump(i), i === now);
       if (i > now) b.classList.add('future');

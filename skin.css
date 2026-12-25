@@ -17,19 +17,19 @@ header b,header .sp{display:none}header .mini{width:28px;height:28px;margin:0 6p
 main{border-radius:18px;background:radial-gradient(#ffffff14 1px,#0000 1.5px) 0 0/22px 22px,#111212;border:1px solid var(--ln)}
 footer{background:var(--pan);border:1px solid var(--ln);border-radius:16px}.th{border-radius:10px}
 @media(min-width:701px){
-body{gap:8px;padding:8px;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) 316px;grid-template-areas:"h s" "m s" "f s"}
-body.noR{grid-template-columns:minmax(0,1fr) 316px}
+body{gap:8px;padding:8px;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) var(--rw,316px);grid-template-areas:"h s" "m s" "f s"}
+body.noR{grid-template-columns:minmax(0,1fr) var(--rw,316px)}
 header{grid-area:h;justify-self:center;max-width:100%;padding:6px;border:1px solid var(--ln)}
 #zoom{background:#191a1ae6}
 header #zoom{position:static;display:flex;background:none;border:0;padding:0;border-right:1px solid var(--ln);margin-right:4px}
 #side{grid-area:s;display:flex;flex-direction:column;gap:10px;min-height:0;padding:12px;background:var(--pan);border:1px solid var(--ln);border-radius:18px}
-#side #export{flex:none;min-height:40px}#side #tabs{flex:none;flex-direction:row;border:0;padding:4px;background:var(--btn)}
+#side #tabs{flex:none;flex-direction:row;border:0;padding:4px;background:var(--btn)}
 #side #right{flex:1;min-height:0;padding:0 2px;border:0}
 .gal{grid-template-areas:"h h" "f f" "f f"}.gal #side{display:none}
 }
 @media(min-width:1100px){
-body{grid-template:auto minmax(0,1fr) auto/240px minmax(0,1fr) 316px;grid-template-areas:"l h s" "l m s" "l f s"}
-body.noR{grid-template-columns:240px minmax(0,1fr) 316px}
+body{grid-template:auto minmax(0,1fr) auto/var(--lw,240px) minmax(0,1fr) var(--rw,316px);grid-template-areas:"l h s" "l m s" "l f s"}
+body.noR{grid-template-columns:var(--lw,240px) minmax(0,1fr) var(--rw,316px)}
 #nav{grid-area:l;display:flex;flex-direction:column;min-height:0;padding:14px;background:var(--pan);border:1px solid var(--ln);border-radius:18px}
 .noL #nav{display:flex}#tLeft,header .mini{display:none}.noL #left{display:block}
 .gal{grid-template-areas:"l h h" "l f f" "l f f"}
@@ -55,3 +55,51 @@ body.noR{grid-template-columns:240px minmax(0,1fr) 316px}
 #export span{display:none}
 #nav .btn{justify-content:center}
 #left details>button{display:block;width:100%}#left button.future{opacity:.45}
+/* Tombol simpan ringkas di toolbar */
+@media(min-width:701px){#export span{display:inline}header #export{padding:0 14px}}
+/* Galeri: tinggi baris sama, lebar mengikuti rasio asli foto */
+@media(min-width:701px){body.gal{grid-template-areas:"h h" "f f" "f f"}}
+@media(min-width:1100px){body.gal{grid-template-areas:"l h h" "l f f" "l f f"}}
+.gal footer{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;gap:6px}
+.gal #filter{flex:0 0 100%}
+/* lebar sebanding rasio, jadi tinggi sebaris sama; baris melebar paling banyak 1,35x ukuran pilihan */
+.gal .th{flex:calc(var(--r,1.5)*100) 1 calc(var(--r,1.5)*var(--gh,200px) + 4px);min-width:0;max-width:min(100%,calc(var(--r,1.5)*var(--gh,200px)*1.35 + 4px))}
+.gal .th img{width:100%;height:auto;aspect-ratio:var(--r,1.5);object-fit:cover}
+.gal footer::after{content:"";flex:1000000 1 0}
+.gal footer{touch-action:pan-y}
+#gsize{display:none}
+.gal #gsize{display:flex;align-items:center;gap:8px;margin-left:auto;color:#8d908f}
+#gsize input{width:clamp(70px,18vw,180px)}
+.gal header #zoom,.gal #before,.gal #reset{display:none}
+.th .del{display:none}
+.gal .th .del{display:flex;align-items:center;justify-content:center;position:absolute;top:3px;left:3px;width:28px;height:28px;min-height:0;padding:0;border-radius:50%;background:#000a;color:#fff}
+.gal .th .del svg{width:16px;height:16px}
+@media(hover:hover){.gal .th .del{opacity:0}.gal .th:hover .del,.gal .th .del:focus-visible{opacity:1}}
+/* Daftar album, preset, snapshot */
+#left .item{display:flex;align-items:center;gap:2px;margin:2px 0}
+#left .item>button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#left .item>button.act{flex:none;display:flex;align-items:center;justify-content:center;width:32px;min-height:32px;padding:0;color:#8d908f}
+#left .item>button.act:hover{background:var(--btn);color:#fff}
+#left .act svg{width:16px;height:16px}
+#left .item.two{gap:6px}#left .item.two>button{text-align:center;background:var(--btn)}
+#left .note{padding:2px 10px 6px;font-size:12px;color:#8d908f}
+/* Bar bisa diatur ukurannya */
+.rs{display:none}
+@media(min-width:701px){
+header{flex-wrap:wrap;justify-content:center}
+.rs{display:block;position:relative;z-index:4;touch-action:none}
+.rs::after{content:"";position:absolute;inset:0;margin:auto;border-radius:4px;background:#fff;opacity:0;transition:opacity .15s}
+.rs:hover::after,.rs.drag::after,.rs:focus-visible::after{opacity:.5}
+#rs-rw{grid-area:s;justify-self:start;width:8px;margin-left:-8px;cursor:col-resize}
+#rs-bh{grid-area:f;align-self:start;height:8px;margin-top:-8px;cursor:row-resize}
+#rs-rw::after,#rs-lw::after{width:3px;height:48px}#rs-bh::after{width:48px;height:3px}
+.gal #rs-rw,.gal #rs-bh{display:none}
+body:not(.gal) footer{height:var(--bh,96px)}
+body:not(.gal) .th img{height:calc(var(--bh,96px) - 22px)}
+body:not(.gal) #filter{align-content:center}
+body:not(.gal) #filter .dd{min-height:0;height:20px;padding:0 8px;font-size:12px}
+.wheel{width:clamp(110px,50%,220px);height:auto;aspect-ratio:1}
+#curve{display:block;max-width:420px;margin-inline:auto}
+}
+@media(min-width:1100px){#rs-lw{display:block;grid-area:l;justify-self:end;width:8px;margin-right:-8px;cursor:col-resize}}
+@media(max-width:1099px){#rs-lw{display:none}}

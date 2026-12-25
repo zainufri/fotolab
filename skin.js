@@ -9,11 +9,13 @@ nav.append($('#left'));
 $('header b').replaceWith(logo('mark-putih.svg', 'mini'));
 side.append($('#tabs'), $('#right'));
 const roomy = matchMedia('(min-width:1100px)'), phone = matchMedia('(max-width:700px)');
+const fsBtn = el('button', { id: 'fs', innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>' });
+head.append(fsBtn);
 function arrange() {
   if (roomy.matches) { seg.append($('#mGal'), $('#mEdit')); seg.after(importBtn); }
   else { head.querySelector('.mini').after($('#mGal'), $('#mEdit'), importBtn); }
-  if (phone.matches) head.querySelector('.sp').after($('#before'), $('#reset'), $('#copy'), $('#pasteBtn'), $('#export'), $('#tRight'));
-  else { side.prepend($('#export')); head.append($('#before'), $('#reset'), $('#copy'), $('#pasteBtn'), $('#tRight')); }
+  if (phone.matches) head.querySelector('.sp').after($('#before'), $('#reset'), $('#copy'), $('#pasteBtn'), $('#export'), fsBtn, $('#tRight'));
+  else head.append($('#before'), $('#reset'), $('#copy'), $('#pasteBtn'), $('#export'), fsBtn, $('#tRight'));
   if (roomy.matches) head.prepend($('#zoom')); else $('main').append($('#zoom'));
   document.body.classList.toggle('noL', !roomy.matches);
 }

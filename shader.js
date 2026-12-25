@@ -1,6 +1,6 @@
 // Engine WebGL: satu fragment shader, non-destructive.
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}`;
-const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill vhi vx vy vmode gthresh gspread lutamt lsize'.split(' ');
+const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill vhi vx vy vmode gthresh gspread lutamt lsize gblend gbal'.split(' ');
 const FS = `precision highp float;varying vec2 v;uniform sampler2D img,lut;uniform vec2 res;uniform float px;
 uniform float ${FLOATS};uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A,oa;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
 const vec3 W=vec3(.2126,.7152,.0722);
@@ -33,6 +33,51 @@ vec3 applyFilmGrain(vec3 color,vec2 uv,vec2 rs,float amount,float size,float rou
   grain.g=mix(valueNoise(g),cell(g),roughness);grain.b=mix(valueNoise(b),cell(b),roughness);}
  float mid=1.-pow(abs(dot(color,W)-.5)*2.,2.);
  return clamp(color+grain*amount*.18*mix(.35,1.,clamp(mid,0.,1.)),0.,1.);
+}
+// Konversi Hue (0..1) & Saturation (0..1) dari posisi titik di Color Wheel menjadi vektor warna RGB
+vec3 wheelToRGB(float hue, float sat) {
+    vec3 k = vec3(1.0, 2.0 / 3.0, 1.0 / 3.0);
+    vec3 p = abs(fract(vec3(hue) + k) * 6.0 - 3.0);
+    vec3 rgb = clamp(p - 1.0, 0.0, 1.0);
+    // Kembalikan offset relatif terhadap abu-abu netral (mean 0)
+    float mean = (rgb.r + rgb.g + rgb.b) / 3.0;
+    return (rgb - mean) * sat;
+}
+// 3-way wheels + global + blending + balance
+// vec4(hue 0..1, sat 0..1, lum -1..1, unused); blending 0..1; balance -1..1
+vec3 applyExpertColorGrading(
+    vec3 color,
+    vec4 shadows, vec4 midtones, vec4 highlights, vec4 globalCol,
+    float blending, float balance
+) {
+    float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    // geser titik tengah pembagian berdasarkan Balance
+    float balShift = -balance * 0.25;
+    float sEdge = clamp(0.33 + balShift, 0.05, 0.85);
+    float hEdge = clamp(0.67 + balShift, 0.15, 0.95);
+    // lebar transisi berdasarkan Blending
+    float feather = mix(0.08, 0.45, blending);
+    float wShadows    = 1.0 - smoothstep(sEdge - feather, sEdge + feather, lum);
+    float wHighlights = smoothstep(hEdge - feather, hEdge + feather, lum);
+    float wMidtones   = clamp(1.0 - wShadows - wHighlights, 0.0, 1.0);
+    vec3 sTint = wheelToRGB(shadows.x, shadows.y) * 0.35;
+    vec3 mTint = wheelToRGB(midtones.x, midtones.y) * 0.35;
+    vec3 hTint = wheelToRGB(highlights.x, highlights.y) * 0.35;
+    vec3 gTint = wheelToRGB(globalCol.x, globalCol.y) * 0.30;
+    // Lift (shadows)
+    color = color + sTint * wShadows;
+    // Gamma (midtones)
+    vec3 gammaExp = exp2(-mTint * 1.6 * wMidtones);
+    color = pow(max(color, vec3(0.0)), gammaExp);
+    // Gain (highlights)
+    color = color * (1.0 + hTint * 1.5 * wHighlights);
+    // Offset (global)
+    color = color + gTint;
+    // Luminance tiap roda
+    float lumShift = (shadows.z * wShadows + midtones.z * wMidtones + highlights.z * wHighlights) * 0.25
+                     + globalCol.z * 0.2;
+    color = clamp(color + lumShift, 0.0, 1.0);
+    return color;
 }
 void main(){
  vec2 t0=turn<.5?v:turn<1.5?vec2(v.y,1.-v.x):turn<2.5?1.-v:vec2(1.-v.y,v.x);
@@ -91,9 +136,7 @@ void main(){
  c=rgb(h);
  if(bw>.5)c=vec3(L(c)*(1.+g*h.y));
  // color grading
- l=clamp(L(c),0.,1.);float sw=1.-smoothstep(0.,.55,l),hl=smoothstep(.45,1.,l);
- vec4 gw=vec4(sw,max(0.,1.-sw-hl),hl,1);
- for(int i=0;i<4;i++){vec3 q=hue(grade[i].x);float w=i==0?gw.x:i==1?gw.y:i==2?gw.z:gw.w;c+=((q-L(q))*grade[i].y*.3+grade[i].z*.2)*w;}
+ c=applyExpertColorGrading(c,vec4(grade[0],0),vec4(grade[1],0),vec4(grade[2],0),vec4(grade[3],0),gblend,gbal);
  if(lutamt>0.)c=mix(c,film(clamp(c,0.,1.)),lutamt);
  if(bloom>0.||halation>0.){vec3 g=glow(u);
   c=1.-(1.-clamp(c,0.,1.))*(1.-clamp(g*bloom*3.,0.,1.));c+=L(g)*vec3(1.,.22,.08)*halation*5.;}

@@ -18,7 +18,7 @@ const toast = t => { const e = $('#toast'); e.textContent = t; e.hidden = false;
 const chosen = () => photos.filter(p => sel.has(p.id));
 async function refreshThumb(p) {
   const img = new Image(); img.src = await thumbOfEdit(p); await img.decode();
-  const s = 320 / Math.max(img.width, img.height), c = el('canvas', { width: img.width*s, height: img.height*s });
+  const s = 800 / Math.max(img.width, img.height), c = el('canvas', { width: img.width*s, height: img.height*s });
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); p.thumb = c.toDataURL('image/jpeg', .8); await DB.put('photos', p);
 }
 let busy = false;
@@ -46,9 +46,27 @@ function toggle(p, range) {
 function bar() {
   const n = chosen().length; $('#bar').hidden = !n;
   $('#bar').replaceChildren(el('b', { textContent: `${n} selected` }),
-    btn('Save', () => $('#export').click()), btn('All', () => { visible().forEach(p => sel.add(p.id)); strip(); }), btn('Cancel', () => { sel.clear(); selecting = false; strip(); cullUI(); }),
+    btn('Save', () => $('#export').click()), btn('Delete', () => removePhotos(chosen())), btn('All', () => { visible().forEach(p => sel.add(p.id)); strip(); }), btn('Cancel', () => { sel.clear(); selecting = false; strip(); cullUI(); }),
     btn(clip ? `Paste to ${n} photos` : 'Copy a preset first', () => clip ? paste() : copy(), !!clip));
 }
+/* ---------- Hapus satu atau banyak foto ---------- */
+async function removePhotos(list) {
+  if (!list.length || !await ask(list.length > 1 ? `Delete ${list.length} photos?` : `Delete ${list[0].name}?`)) return;
+  // selesaikan simpan yang tertunda dulu, supaya foto terhapus tidak tertulis lagi
+  commitNow(); flush(); clearTimeout(snapT); snapT = 0;
+  for (const p of list) {
+    await DB.del('photos', p.id); photos = photos.filter(q => q !== p); sel.delete(p.id);
+    if (!photos.some(q => q.blobId === p.blobId)) await DB.del('blobs', p.blobId);
+  }
+  if (!sel.size) selecting = false;
+  if (list.includes(cur)) {
+    cur = null; document.body.classList.remove('has'); panel();
+    const next = visible()[0] || photos[0]; if (next) await open(next);
+  }
+  strip(); cullUI();
+}
+remove = () => removePhotos(sel.size ? chosen() : cur ? [cur] : []);
+
 const baseStrip = strip;
 strip = () => {
   baseStrip();
@@ -59,6 +77,7 @@ strip = () => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || selecting || (mode === 'gal' && sel.size)) return toggle(p, e.shiftKey);
       setMode('edit'); open(p);
     };
+    t.append(el('button', { className: 'del', innerHTML: svg('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'), title: 'Delete photo', ariaLabel: 'Delete ' + p.name, onclick: e => { e.stopPropagation(); removePhotos([p]); } }));
     t.append(el('button', { className: 'tick', textContent: sel.has(p.id) ? '✓' : '', title: 'Select photo', ariaLabel: 'Select ' + p.name, onclick: e => { e.stopPropagation(); toggle(p, e.shiftKey); } }));
   });
   bar();
@@ -152,7 +171,7 @@ function snap() {
   clearTimeout(snapT); snapT = 0;
   const p = cur; if (!p || !view.width) return;
   engine.ov = -1; draw(p.edit);
-  const k = 320 / Math.max(view.width, view.height), c = el('canvas', { width: view.width*k, height: view.height*k });
+  const k = Math.min(1, 800 / Math.max(view.width, view.height)), c = el('canvas', { width: view.width*k, height: view.height*k });
   c.getContext('2d').drawImage(view, 0, 0, c.width, c.height);
   paintRender();
   const url = c.toDataURL('image/jpeg', .8); if (url === p.thumb) return;

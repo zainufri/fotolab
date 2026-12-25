@@ -1,4 +1,5 @@
 // Tab Color visual, loupe eyedropper, dan efek film/lensa
+DEF.gblend = 50;
 const MIX = [0, 30, 60, 120, 180, 240, 270, 300];
 const hsl = (h, s = 85, l = 55) => `hsl(${h} ${s}% ${l}%)`;
 const grad = (...c) => `linear-gradient(90deg,${c.join()})`;
@@ -53,14 +54,14 @@ function setPick(mode) {
 }
 
 TABS.Color = () => {
-  const a = cur.edit.adj;
+  const a = cur.edit.adj; a.gblend ??= DEF.gblend;
   return [
     sec('White balance', tiles(tile(ART.drop, 'Pick neutral', () => setPick('wb'), pick === 'wb')),
       tslider('temp', 'Temp', grad('#3b82f6', '#ddd', '#f5b301')), tslider('tint', 'Tint', grad('#22c55e', '#ddd', '#d946ef')),
       tslider('vibrance', 'Vibrance', grad('#777', '#5b8fb0', '#e0559b')), tslider('saturation', 'Saturation', grad('#777', '#f44', '#fc0', '#3c6', '#36f'))),
     sec('Color mixer', el('nav', {}, btn('Color', () => { a.bw = 0; changed(); panel(); }, !a.bw), btn('B&W', () => { a.bw = 100; changed(); panel(); }, !!a.bw)), mixer()),
     sec('Point color', pointUI()),
-    sec('Color grading', ...['Shadows', 'Midtones', 'Highlights', 'Global'].map((n, i) => wheel(i, n)))
+    sec('Color grading', ...['Shadows', 'Midtones', 'Highlights', 'Global'].map((n, i) => wheel(i, n)), slider('gblend', 'Blending', 0, 100), slider('gbal', 'Balance'))
   ];
 };
 

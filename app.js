@@ -87,7 +87,7 @@ function curveUI() {
   c.onpointerup = c.onpointercancel = () => drag = -1;
   const btns = ['rgb','r','g','b'].map(k => el('button', { textContent: k.toUpperCase(), className: k === chan ? 'on' : '', onclick: () => { chan = k; panel(); } }));
   paint();
-  return sec('Tone curve (double-tap a point to remove)', el('nav', {}, ...btns), c);
+  return sec('Tone curve', el('nav', {}, ...btns), c);
 }
 function wheel(i, label) {
   const a = cur.edit.adj, dot = el('i'), w = el('div', { className: 'wheel' }, dot);
@@ -176,7 +176,7 @@ $('#file').onchange = async e => {
   let first;
   for (const f of [...e.target.files]) {
     try {
-      const bmp = await decode(f), s = 160 / Math.max(bmp.width, bmp.height);
+      const bmp = await decode(f), s = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
       const c = el('canvas', { width: bmp.width*s, height: bmp.height*s }); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
       const p = { id: uid(), blobId: uid(), name: f.name, type: f.type, w: bmp.width, h: bmp.height, created: Date.now(), thumb: c.toDataURL('image/jpeg', .7), edit: newEdit(), albums: [], virtual: false };
       bmp.close(); await DB.put('blobs', f, p.blobId); await DB.put('photos', p); photos.push(p); first ||= p;
