@@ -1,0 +1,126 @@
+// Tab Retouch: heal frequency separation, haluskan kulit, gigi, mata, kemerahan, dodge & burn
+const RT = [['heal','Heal',ART.heal],['clone','Clone',ART.clone],['smooth','Smooth',ico('M3 12c3-4 6-4 9 0s6 4 9 0')],['teeth','Teeth',ico('M7 4c-4 0-4 6-2 9 1 3 1 7 3 7s2-6 4-6 2 6 4 6 2-4 3-7c2-3 2-9-2-9-2 0-3 1-5 1S9 4 7 4z')],
+  ['eyes','Eyes',ico('M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6')],['red','Redness',ico('M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z')],['dodge','Dodge',ico('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3')],['burn','Burn',ico('M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z')]];
+T.mode = 'heal'; T.amt = 60;
+const needsSource = () => T.mode === 'clone';
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+
+// box blur 2× dengan bobot: piksel berbobot 0 tidak ikut dirata-rata
+function wblur(v, wt, w, h, r) {
+  let a = v.map((x, i) => x * wt[i]), b = Float32Array.from(wt);
+  const pass = (s, n, len, step, jump) => {
+    const d = new Float32Array(s.length);
+    for (let l = 0; l < n; l++) {
+      const o = l * jump; let sum = 0;
+      for (let i = 0; i < Math.min(r, len); i++) sum += s[o + i*step];
+      for (let i = 0; i < len; i++) { if (i + r < len) sum += s[o + (i+r)*step]; if (i - r - 1 >= 0) sum -= s[o + (i-r-1)*step]; d[o + i*step] = sum; }
+    }
+    return d;
+  };
+  for (let k = 0; k < 2; k++) { a = pass(pass(a, h, w, 1, w), w, h, w, 1); b = pass(pass(b, h, w, 1, w), w, h, w, 1); }
+  return a.map((x, i) => b[i] > 1e-6 ? x / b[i] : v[i]);
+}
+const plane = (d, k, n) => { const p = new Float32Array(n); for (let i = 0; i < n; i++) p[i] = d[i*4+k]; return p; };
+
+function retouchStroke(c, s) {
+  const g = c.getContext('2d'), W = c.width, H = c.height, L = Math.max(W, H);
+  const fine = Math.max(1, Math.round(L*.002)), wide = Math.max(3, Math.round(L*.008));
+  const br = Math.ceil(s.r*L), hr = Math.max(wide, br), R = s.mode === 'heal2' ? br*3 : br + wide*2, xs = s.pts.map(p => p[0]*W), ys = s.pts.map(p => p[1]*H);
+  const x = Math.floor(Math.min(...xs) - R), y = Math.floor(Math.min(...ys) - R), w = Math.ceil(Math.max(...xs) + R) - x, h = Math.ceil(Math.max(...ys) + R) - y, n = w*h;
+  const m = el('canvas', { width: w, height: h }), mg = m.getContext('2d'); dabs(mg, s.pts, s.r, W, H, x, y);
+  const a = mg.getImageData(0, 0, w, h).data, img = g.getImageData(x, y, w, h), o = img.data, amt = (s.amt ?? 60)/100;
+  const inside = new Float32Array(n).map((_, i) => o[i*4+3] ? 1 : 0);
+  if (s.mode === 'heal2') { // terang-warna dari sekitar tujuan + tekstur dari sumber
+    const src = g.getImageData(x + Math.round(s.dx*W), y + Math.round(s.dy*H), w, h).data;
+    const outside = inside.map((v, i) => v * (a[i*4+3] > 12 ? 0 : 1)), has = inside.map((_, i) => src[i*4+3] ? 1 : 0);
+    for (let k = 0; k < 3; k++) {
+      const low = wblur(plane(o, k, n), outside, w, h, hr), sp = plane(src, k, n), slow = wblur(sp, has, w, h, hr);
+      for (let i = 0; i < n; i++) { const t = a[i*4+3]/255; if (t && has[i] && inside[i]) o[i*4+k] += (low[i] + sp[i] - slow[i] - o[i*4+k]) * t; }
+    }
+  } else if (s.mode === 'smooth') { // ratakan lapisan warna, tekstur pori (halus) tetap
+    for (let k = 0; k < 3; k++) {
+      const low = wblur(plane(o, k, n), inside, w, h, fine), even = wblur(low, inside, w, h, wide);
+      for (let i = 0; i < n; i++) { const t = a[i*4+3]/255 * amt; if (t) o[i*4+k] += (even[i] - low[i]) * t; }
+    }
+  } else {
+    for (let i = 0; i < n*4; i += 4) {
+      const t = a[i+3]/255 * amt; if (!t || !o[i+3]) continue;
+      let r = o[i]/255, gr = o[i+1]/255, b = o[i+2]/255; const Y = .299*r + .587*gr + .114*b;
+      if (s.mode === 'teeth') { // hanya piksel cukup terang; kuning dikurangi
+        const k = t * clamp01((Y - .25)/.25), yellow = Math.max(0, Math.min(r, gr) - b);
+        b += yellow*.75*k; r -= yellow*.1*k; gr -= yellow*.1*k; r += .09*k; gr += .09*k; b += .1*k;
+      } else if (s.mode === 'eyes') { const k = t * clamp01((Y - .1)/.3); [r, gr, b] = [r, gr, b].map(v => v + ((v - .5)*.2 + .1)*k); }
+      else if (s.mode === 'red') { const ex = Math.max(0, r - (gr + b)/2); r -= ex*.35*t; gr += ex*.08*t; }
+      else { const p = s.mode === 'dodge' ? 1 - .3*t : 1 + .4*t; [r, gr, b] = [r, gr, b].map(v => Math.pow(v, p)); }
+      o[i] = clamp01(r)*255; o[i+1] = clamp01(gr)*255; o[i+2] = clamp01(b)*255;
+    }
+  }
+  g.putImageData(img, x, y);
+}
+
+// Auto smooth: bilateral di salinan kecil, hanya warna kulit; selisihnya diterapkan ke resolusi penuh
+function autoSmooth(c, amt) {
+  const g = c.getContext('2d'), W = c.width, H = c.height, k = Math.min(1, 1024 / Math.max(W, H));
+  const sm = el('canvas', { width: Math.round(W*k), height: Math.round(H*k) }), sg = sm.getContext('2d'); sg.drawImage(c, 0, 0, sm.width, sm.height);
+  const w = sm.width, h = sm.height, id = sg.getImageData(0, 0, w, h), d = id.data, out = new Uint8ClampedArray(d.length);
+  const R = 5, sp = [], col = new Float32Array(766);
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) sp.push([x, y, Math.exp(-(x*x + y*y)/18)]);
+  for (let i = 0; i < 766; i++) col[i] = Math.exp(-((i/3)**2)/800);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y*w + x)*4, r = d[i], gr = d[i+1], b = d[i+2];
+    const cb = 128 - .169*r - .331*gr + .5*b, cr = 128 + .5*r - .419*gr - .081*b;
+    const skin = clamp01((cb - 72)/8) * clamp01((132 - cb)/8) * clamp01((cr - 130)/8) * clamp01((180 - cr)/8);
+    out[i] = out[i+1] = out[i+2] = 128; out[i+3] = 255;
+    if (!skin) continue;
+    let R0 = 0, G0 = 0, B0 = 0, sum = 0;
+    for (const [dx, dy, ws] of sp) {
+      const xx = x+dx, yy = y+dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const j = (yy*w + xx)*4, q = ws * col[Math.abs(d[j]-r) + Math.abs(d[j+1]-gr) + Math.abs(d[j+2]-b)];
+      R0 += d[j]*q; G0 += d[j+1]*q; B0 += d[j+2]*q; sum += q;
+    }
+    out[i] = 128 + (R0/sum - r)*skin; out[i+1] = 128 + (G0/sum - gr)*skin; out[i+2] = 128 + (B0/sum - b)*skin;
+  }
+  sg.putImageData(new ImageData(out, w, h), 0, 0);
+  const up = el('canvas', { width: W, height: H }), ug = up.getContext('2d'); ug.drawImage(sm, 0, 0, W, H);
+  const delta = ug.getImageData(0, 0, W, H).data, full = g.getImageData(0, 0, W, H), o = full.data;
+  for (let i = 0; i < o.length; i += 4) if (o[i+3]) for (let j = 0; j < 3; j++) o[i+j] += (delta[i+j] - 128)*amt;
+  g.putImageData(full, 0, 0);
+}
+const xHeals = applyHeals;
+applyHeals = (c, list) => { for (const s of list) { if (s.mode === 'auto') autoSmooth(c, s.amt/100); else if (s.mode) retouchStroke(c, s); else xHeals(c, [s]); } };
+
+/* ---------- Kuas ---------- */
+const xDown = ov.onpointerdown, xUp = ov.onpointerup;
+ov.onpointerdown = e => {
+  if (tab !== 'Heal' || needsSource()) return xDown(e);
+  const v = at(e); ov.setPointerCapture(e.pointerId); path = [toSrc(v)]; start = [v]; overlay(start);
+};
+ov.onpointerup = ov.onpointercancel = e => {
+  if (tab !== 'Heal') return xUp(e);
+  if (path) {
+    const s = { r: T.size/100, pts: path };
+    if (T.mode === 'clone') Object.assign(s, { heal: false, dx: T.offset[0], dy: T.offset[1] });
+    else if (T.mode === 'heal') s.mode = 'fill';
+    else Object.assign(s, { mode: T.mode, amt: T.amt });
+    const list = cur.edit.heals, add = () => { list.push(s); changed(); overlay(); };
+    if (s.mode === 'fill') { toast('Filling…'); setTimeout(add, 60); } else add(); // beri waktu toast tampil
+  }
+  path = null;
+};
+
+/* ---------- Panel ---------- */
+ICON.Heal[0] = 'Retouch'; PARTS.heals = 'Retouch'; opened.add('Retouch').add('Skin');
+TABS.Heal = () => {
+  const auto = cur.edit.heals.find(s => s.mode === 'auto'), out = el('output', { value: auto?.amt || 0 });
+  const inp = el('input', { type: 'range', min: 0, max: 100, value: auto?.amt || 0, oninput: () => out.value = inp.value,
+    onchange: () => { // dihitung saat jari dilepas karena berat
+      const list = cur.edit.heals.filter(s => s.mode !== 'auto'); if (+inp.value) list.unshift({ mode: 'auto', amt: +inp.value });
+      cur.edit.heals = list; changed();
+    } });
+  return [sec('Skin', el('div', { className: 'sl' }, el('span', { textContent: 'Auto smooth' }), out, inp)),
+    sec('Retouch', tiles(...RT.map(([k, n, art]) => tile(art, n, () => { T.mode = k; T.picking = false; if (k !== 'clone') T.source = null; panel(); }, T.mode === k))),
+      tiles(...(needsSource() ? [tile(ART.target, 'Source', () => { T.picking = true; panel(); }, T.picking)] : []),
+        tile(ART.undo, 'Undo', () => { cur.edit.heals.pop(); changed(); panel(); }), tile(ART.trash, 'All', () => { cur.edit.heals = []; changed(); panel(); })),
+      mini(T, 'size', 'Brush size', 1, 30, () => {}), ...(needsSource() ? [] : [mini(T, 'amt', 'Strength', 5, 100, () => {})]),
+      note(needsSource() ? (T.source ? 'Brush over the area to fix.' : 'Tap Source, then tap a clean area of the photo.') : T.mode === 'heal' ? 'Brush over the blemish or object to remove it.' : 'Brush over the area.'))];
+};

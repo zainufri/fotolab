@@ -167,7 +167,7 @@ async function open(p) {
   try {
     const bmp = await decode(await DB.get('blobs', p.blobId));
     if (t !== token) return bmp.close();
-    const s = Math.min(1, (touch ? 2048 : 4096) / Math.max(bmp.width, bmp.height));
+    const s = Math.min(1, (touch && Math.min(screen.width, screen.height) < 700 ? 2560 : 4096) / Math.max(bmp.width, bmp.height));
     cur = p; engine.setImage(bmp, bmp.width*s, bmp.height*s); bmp.close();
     document.body.classList.add('has'); strip(); panel(); render();
   } catch (e) { alert('Couldn’t open photo: ' + e.message); }

@@ -132,3 +132,36 @@ header{flex-wrap:nowrap}
 }
 #panel .tiles+.dd{width:100%;text-align:center;margin-bottom:8px}
 #panel .tile.sort{touch-action:none}#panel .tile.dragging{position:relative;z-index:5;opacity:.85}#panel .tile.over{outline:2px dashed #fff}
+body.nostrip:not(.gal) footer{display:none}
+#pv{position:absolute;top:8px;left:8px;z-index:5;pointer-events:none;border:1px solid #fff6;border-radius:10px;overflow:hidden;background:#000;box-shadow:0 8px 24px #000a;line-height:0}
+#pv.right{left:auto;right:8px}
+#pv[hidden]{display:none}
+#pv span{position:absolute;left:6px;top:6px;padding:3px 7px;border-radius:6px;background:#000b;font-size:11px;line-height:1.2}
+.snapimg{width:52px;height:52px;flex:none;object-fit:contain;border-radius:6px;background:#000}
+#left .item>button:has(.snapimg),.pop button:has(.snapimg){display:flex;align-items:center;gap:8px;text-align:left}
+:root.ipad-app{--sat:max(env(safe-area-inset-top,0px),48px)}
+/* ---------- Mode light (histogram, kurva, dan overlay di atas foto tetap gelap) ---------- */
+:root.light,:root.light.ipad-app{color-scheme:light;--bg:#e9eaea;--pan:#fbfbfb;--btn:#e8e9e9;--ln:#d4d6d6;--tx:#161717}
+.light main{background:radial-gradient(#0000001f 1px,#0000 1.5px) 0 0/22px 22px,#dfe1e1}
+.light button.on,.light header button.on,.light #zoom button.on,.light .pop button.on,.light #tabs button.on,.light .seg button.on,.light #left button.on{background:#161717;color:#fff}
+.light #export,.light #cropbar button.ok{background:#161717;color:#fff}
+.light :focus-visible{outline-color:#161717}
+.light .pop,.light #tip,.light #toast,.light #bar,.light dialog{background:#fff;color:var(--tx);box-shadow:0 8px 24px #0003}
+.light .pop button:hover{background:var(--btn)}
+.light .pop button.on:hover{background:#161717}
+.light #left{box-shadow:0 0 24px #0002}
+.light .note,.light #panel summary::after,.light #histoBox summary::after{color:#5d6060;border-color:#5d6060}
+.light #panel summary::after,.light #histoBox summary::after{border-width:0 1.5px 1.5px 0}
+.light #left .item>button.act:hover{color:var(--tx)}
+.light input[type=range]:not(.grad)::-webkit-slider-runnable-track{background:linear-gradient(90deg,#c4c7c7 var(--a,0%),#2b2d2d var(--a,0%) var(--b,0%),#c4c7c7 var(--b,0%))}
+.light input[type=range]::-webkit-slider-thumb{border-color:#2b2d2d;background:var(--pan)}
+.light input[type=range]::-moz-range-thumb{border-color:#2b2d2d;background:var(--pan)}
+.light input[type=checkbox]:checked{border-color:#161717;background:#161717 radial-gradient(circle,#fff 35%,#0000 40%)}
+.light .swatch[aria-checked=true]{box-shadow:0 0 0 2px #161717}
+.light .swatch.edited::after{background:#161717}
+.light .th.on,.light .th.sel{border-color:#161717}
+.light #panel .tile.over{outline-color:#161717}
+.light img.brand,.light img.mini{filter:invert(1)}
+/* Panel tool hanya boleh scroll atas-bawah, tidak bisa tergeser ke samping */
+#right,#side #right,#left{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+#panel{min-width:0;max-width:100%;overflow-x:clip}
