@@ -69,6 +69,17 @@ zoombar.append(stripBtn);
 let hideStrip = false; try { hideStrip = !!localStorage.getItem('fotolab-nostrip'); } catch {}
 setStrip(hideStrip);
 
+/* ---------- Sembunyikan / tampilkan baris rating & warna ---------- */
+const cullBtn = zb('zcull', 'Show / hide rating bar', ico('M12 4l2.5 5 5.5.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.5-.8z'), () => setCull(!document.body.classList.contains('nocull')));
+function setCull(hide) {
+  document.body.classList.toggle('nocull', hide); cullBtn.classList.toggle('on', !hide);
+  try { localStorage.setItem('fotolab-nocull', hide ? '1' : ''); } catch {}
+  dispatchEvent(new Event('resize'));
+}
+zoombar.append(cullBtn);
+let hideCull = false; try { hideCull = !!localStorage.getItem('fotolab-nocull'); } catch {}
+setCull(hideCull);
+
 /* ---------- Tema light / dark ---------- */
 const themeBtn = el('button', { id: 'themeBtn', type: 'button', onclick: () => setTheme(!document.documentElement.classList.contains('light')) });
 function setTheme(light) {

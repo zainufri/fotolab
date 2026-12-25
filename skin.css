@@ -271,9 +271,10 @@ body{height:var(--app-h,100dvh)}
 #vtime{margin-right:auto}
 @media(pointer:coarse){#vbar button{min-width:44px;min-height:44px}}
 .video main #view{margin-top:auto}.video #vbar{margin-top:auto}
-.video main #zoom{bottom:116px}.video main #cropbar{bottom:116px}.video.cropping main{padding-bottom:8px}
+.video #zcull{display:none!important}.video main #zoom{bottom:116px}.video main #cropbar{bottom:116px}.video.cropping main{padding-bottom:8px}
 .video.cropping main #view{margin-bottom:122px}
-.video #cull{display:none}
+body.video #cull,body.nocull #cull{display:none!important}
+@media(min-width:701px) and (max-width:1399px){.video:not(.cropping) main #view{margin-bottom:54px}}
 #vprog{min-width:300px}#vprog progress{width:100%;margin-bottom:12px}
 @media(max-width:500px){#vbar{gap:2px}#vbar button{min-width:38px;padding:0 4px}#vtime{font-size:11px}}
 

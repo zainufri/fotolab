@@ -34,8 +34,8 @@ async function loadClip(file, saved) {
     await rawOpenVideo(file);
     if (!vid || vid.url === before_) return false; // gagal dibuka
     if (saved) {
-      const { id, created, edit, albums: a } = saved.item;
-      Object.assign(cur, { id, created, albums: a, edit: structuredClone(edit) });
+      const { id, created, edit, albums: a, thumb } = saved.item;
+      Object.assign(cur, { id, created, albums: a, thumb, edit: structuredClone(edit) });
       vid.in = saved.in; vid.out = Math.min(saved.out, vid.el.duration);
       vid.el.currentTime = Math.min(saved.time, vid.el.duration);
       setMute(saved.muted); syncTrim(); panel(); render();
@@ -71,13 +71,29 @@ async function resumeDraft() {
 
 // pindah ke foto = video tetap tersimpan, bisa dilanjutkan dari filmstrip
 const rawClose = closeVideo;
-closeVideo = () => { commitNow(); saveDraft(false); rawClose(); };
+closeVideo = () => { commitNow(); snapVideo(); saveDraft(false); rawClose(); };
 
 const rawStrip = strip;
 strip = () => {
   rawStrip();
-  if (draft && !vid) $('#strip').append(el('button', { type: 'button', textContent: '▶ Resume video', title: draft.item.name, onclick: async () => { if (!await resumeDraft()) toast('The saved video is no longer available'); else strip(); } }));
+  const item = vid?.item || draft?.item;
+  if (item) $('#strip').append(videoTile(item));
 };
+
+// Kartu video di filmstrip & galeri. Ditambahkan paling akhir supaya urutan .th foto tidak bergeser.
+function videoTile(item) {
+  const img = el('img', { alt: item.name }), r = item.w / item.h;
+  const t = el('div', { className: 'th vth' + (vid ? ' on' : ''), title: item.name, tabIndex: 0, role: 'button', ariaLabel: 'Resume video ' + item.name }, img, el('span', { textContent: '▶ Video' }));
+  const ratio = v => { t.style.setProperty('--r', v); img.style.aspectRatio = v; };
+  ratio(r); img.onload = () => ratio(img.naturalWidth / img.naturalHeight);
+  if (item.thumb) img.src = item.thumb;
+  t.onclick = async () => {
+    if (vid) { setMode('edit'); render(); } else if (!await resumeDraft()) return toast('The saved video is no longer available');
+    strip();
+  };
+  t.onkeydown = e => { if (e.key === 'Enter') t.click(); };
+  return t;
+}
 
 const rawOpen = open;
 open = p => {

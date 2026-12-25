@@ -299,8 +299,19 @@ open = p => {
 };
 const vGo = go; go = d => { if (!isVideo()) vGo(d); };
 const vSnap = snap;
-snap = () => { // thumbnail tidak untuk video, dan tidak boleh ikut peringatan clipping
-  if (isVideo()) return void clearTimeout(snapT);
+// Thumbnail video = frame yang sedang tampil, lengkap dengan gradingnya
+function snapVideo() {
+  clearTimeout(snapT); snapT = 0;
+  if (!vid || vexp || vid.el.readyState < 2 || !view.width) return;
+  const c = engine.clip; engine.clip = false; engine.ov = -1; draw(cur.edit);
+  const k = Math.min(1, 800 / Math.max(view.width, view.height)), t = el('canvas', { width: view.width*k, height: view.height*k });
+  t.getContext('2d').drawImage(view, 0, 0, t.width, t.height);
+  engine.clip = c; paintRender();
+  vid.item.thumb = t.toDataURL('image/jpeg', .8);
+  const img = $('#strip .vth img'); if (img) img.src = vid.item.thumb;
+}
+snap = () => { // thumbnail tidak boleh ikut peringatan clipping
+  if (isVideo()) return snapVideo();
   const c = engine.clip; engine.clip = false; vSnap(); engine.clip = c; if (c) render();
 };
 const vThumb = refreshThumb; refreshThumb = async p => { if (!p.video) return vThumb(p); };
