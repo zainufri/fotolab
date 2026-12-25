@@ -52,7 +52,7 @@ function mixer() {
 
 // Eyedropper point color menempel di judul Color mixer
 function mixerSec() {
-  const s = sec('Color mixer', mixer());
+  const s = sec('Color mixer', mixer()); // judul tetap, supaya status buka/tutup tidak hilang
   s.firstChild.append(el('button', { type: 'button', className: 'sumpick' + (pick === 'point' ? ' on' : ''), title: 'Point color: pick from photo', ariaLabel: 'Pick point color', ariaPressed: String(pick === 'point'), innerHTML: ART.picker,
     onclick: e => { e.preventDefault(); e.stopPropagation(); opened.add('Color mixer'); wantPoint = true; setPick('point'); } }));
   return s;

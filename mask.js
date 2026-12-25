@@ -165,7 +165,7 @@ ov.onpointerup = ov.onpointercancel = e => {
 const box = (w, h, dash) => art(`<rect x="${20-w/2}" y="${15-h/2}" width="${w}" height="${h}" rx="2"${dash ? ' stroke-dasharray="4 3"' : ''}/>`);
 const guide = f => art('<rect x="2" y="2" width="36" height="26"/>' + f.map(t => `<path d="M${2+36*t} 2v26M2 ${2+26*t}h36"/>`).join(''));
 // rasio = lebar:tinggi hasil; 'orig' mengikuti foto. T.flip membalik landscape/portrait.
-const RATIOS = [['1:1', 1, 24, 24], ['4:5', 4/5, 21, 26], ['2:3', 2/3, 18, 27], ['3:4', 3/4, 20, 26], ['9:16', 9/16, 16, 28]];
+const RATIOS = [['1:1', 1, 24, 24], ['16:9', 16/9, 28, 16], ['4:5', 4/5, 21, 26], ['2:3', 2/3, 18, 27], ['3:4', 3/4, 20, 26], ['9:16', 9/16, 16, 28]];
 const MORE = [['5:7', 5/7], ['21:9', 21/9], ['2.39:1', 2.39]];
 const flipName = n => T.flip ? n.split(':').reverse().join(':') : n;
 const ratioOf = (name, c) => {

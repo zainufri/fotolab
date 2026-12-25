@@ -21,6 +21,14 @@ Dibuat dengan HTML, CSS, dan JavaScript murni, tanpa framework dan tanpa proses 
 - Mask: brush, linear, dan radial (maksimal 4), bisa dibatasi berdasarkan luminance atau warna; urutan mask dan shape bisa disusun ulang dengan diseret
 - Perspektif 4 titik untuk meluruskan bidang, ada di tab Optics bersama transformasi lensa
 
+**Video (Color Grader & Film Look)**
+- Buka satu klip `.mp4`, `.mov`, atau `.webm` (tombol **Video** atau seret ke jendela). Dukungan codec mengikuti browser
+- Semua penyesuaian warna, LUT, efek, crop, perspektif, serta mask linear/radial berjalan per frame
+- Retouch dan mask kuas tidak tersedia untuk video
+- Bar pemutaran dengan timeline, trim In/Out, dan mute. Export MP4 atau WebM (tergantung browser) lewat MediaRecorder, berjalan seukuran durasi klip
+- Klip dan gradingnya tidak disimpan. Simpan preset kalau mau memakai lagi tampilannya
+- Pintasan: `Spasi` putar/jeda, `←`/`→` geser satu frame (`Shift` satu detik), `I`/`O` trim, `M` mute, `J` peringatan clipping
+
 **Alur kerja**
 - Edit non-destruktif dengan history dan snapshot
 - Album, rating, flag, label warna, dan filter
@@ -91,6 +99,7 @@ Nama database (`fotolab`) dipertahankan agar data lama tetap terbaca.
 | `color.js`, `lut.js` | Panel warna dan LUT |
 | `workflow.js` | History, album, preset, culling |
 | `ui.js`, `skin.js`, `icons.js`, `layout.js`, `panels.js`, `crop.js` | Antarmuka |
+| `video.js` | Mode video: pemutar dan export |
 | `gesture.js`, `view.js` | Zoom, gestur, shortcut, perbandingan |
 | `sw.js`, `manifest.json` | PWA dan cache offline |
 

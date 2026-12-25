@@ -143,8 +143,7 @@ view.onpointerdown = e => {
     const [R, G, B] = engine.pixel(x, y, 5);
     if (Math.max(R, G, B) < .05 || Math.min(R, G, B) > .97) toast('Too dark or clipped. Pick a mid-gray area.');
     else {
-      const clamp = v => Math.round(Math.max(-1, Math.min(1, v))*100), t = 4*(B-R)/(B+R || 1);
-      a.temp = clamp(t); a.tint = clamp(5*(1 - R*(1+.25*t)/(G || 1)));
+      [a.temp, a.tint] = wbNeutral([R, G, B]).map(v => Math.round(v*100));
     }
   } else {
     a.phue = a.psat = a.plum = 0; draw({ ...cur.edit, point: null, adj: { ...a, bw: 0, vignette: 0, grain: 0 } });

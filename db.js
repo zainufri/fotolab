@@ -19,7 +19,7 @@ const DB = (() => {
   return {
     all: s => run(s, 'readonly', o => o.getAll()),
     get: (s, k) => run(s, 'readonly', o => o.get(k)),
-    put: (s, v, k) => run(s, 'readwrite', o => o.put(v, k)),
+    put: (s, v, k) => v?.video ? Promise.resolve() : run(s, 'readwrite', o => o.put(v, k)),
     del: (s, k) => run(s, 'readwrite', o => o.delete(k))
   };
 })();

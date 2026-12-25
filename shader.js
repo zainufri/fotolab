@@ -2,13 +2,16 @@
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}`;
 const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill fisheye vhi vx vy vmode gthresh gspread lutamt lsize gblend gbal'.split(' ');
 const FS = `precision highp float;varying vec2 v;uniform sampler2D img,lut;uniform vec2 res;uniform float px;
-uniform float ${FLOATS};uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A,oa,mirror,kal;uniform vec2 flip;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
+uniform float ${FLOATS};uniform float gseed,clipw;uniform mat3 wbm,mwb[4];uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A,oa,mirror,kal;uniform vec2 flip;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
 const vec3 W=vec3(.2126,.7152,.0722);
 float L(vec3 c){return dot(c,W);}
 vec3 hue(float h){return clamp(abs(fract(h+vec3(0,2./3.,1./3.))*6.-3.)-1.,0.,1.);}
 vec3 toHsv(vec3 c){float M=max(c.r,max(c.g,c.b)),d=M-min(c.r,min(c.g,c.b)),h=0.;
  if(d>1e-5)h=M==c.r?(c.g-c.b)/d:M==c.g?2.+(c.b-c.r)/d:4.+(c.r-c.g)/d;return vec3(fract(h/6.),d/(M+1e-5),M);}
 vec3 rgb(vec3 h){return h.z*mix(vec3(1),hue(h.x),h.y);}
+vec3 toLin(vec3 c){c=max(c,0.);return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
+vec3 toSrgb(vec3 c){c=max(c,0.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+vec3 balance(vec3 c,mat3 m){return toSrgb(m*toLin(c));}
 vec3 S(vec2 u){return texture2D(img,u).rgb;}
 vec3 blur(vec2 u,float r){vec2 d=r*px/res;vec3 s=S(u)*4.;
  for(int i=0;i<8;i++){float a=float(i)*.7854;s+=S(u+vec2(cos(a),sin(a))*d*(mod(float(i),2.)<.5?1.:.6));}return s/12.;}
@@ -27,7 +30,7 @@ float valueNoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);
  return mix(mix(cell(i),cell(i+vec2(1,0)),u.x),mix(cell(i+vec2(0,1)),cell(i+vec2(1,1)),u.x),u.y);}
 vec3 applyFilmGrain(vec3 color,vec2 uv,vec2 rs,float amount,float size,float roughness){
  if(amount<=0.)return color;
- vec2 coord=uv*rs*mix(1.,.25,size);
+ vec2 coord=uv*rs*mix(1.,.25,size)+vec2(gseed,gseed*1.7);
  vec3 grain=vec3(mix(valueNoise(coord),cell(coord),roughness));
  if(gcolor>0.){vec2 g=coord+vec2(19.1,73.4),b=coord+vec2(53.7,5.3);
   grain.g=mix(valueNoise(g),cell(g),roughness);grain.b=mix(valueNoise(b),cell(b),roughness);}
@@ -109,7 +112,7 @@ void main(){
  c=(M*c)/(M*vec3(1));
  c.g-=cst*.08*(1.-smoothstep(0.,.5,L(c)));
  // white balance, tone
- c*=vec3(1.+temp*.25,1.-tint*.2,1.-temp*.25);
+ if(temp!=0.||tint!=0.)c=balance(c,wbm);
  c*=pow(2.,exposure/2.2);
  if(dehaze>0.){float k=dehaze*.45;c=(c-k*.35)/max(1.-k*.35,.2);c=mix(vec3(L(c)),c,1.+dehaze*.25);}
  else if(dehaze<0.)c=mix(c,vec3(.86,.89,.92),-dehaze*.65);
@@ -120,7 +123,7 @@ void main(){
   else if(mr[i].x>.5)w*=smoothstep(mr[i].y-.1,mr[i].y,Y)*(1.-smoothstep(mr[i].z,mr[i].z+.1,Y));
   if(w<=0.)continue;
   vec3 d=c*pow(2.,ma[i].x*w*2./2.2);d=(d-.5)*(1.+ma[i].y*w*.6)+.5;d=mix(vec3(L(d)),d,1.+ma[i].z*w);
-  d*=vec3(1.+ma[i].w*w*.25,1.-mb[i].z*w*.2,1.-ma[i].w*w*.25);
+  if(ma[i].w!=0.||mb[i].z!=0.)d=mix(d,balance(d,mwb[i]),w);
   float q=clamp(L(d),0.,1.);d+=(mb[i].x*.3*smoothstep(.35,.9,q)+mb[i].y*.3*(1.-smoothstep(.1,.65,q))+(Y-L(blur(u,24.)))*mb[i].w)*w;
   c=d;if(abs(ov-float(i))<.5)c=mix(c,vec3(1,.1,.1),w*.45);}
  float l=clamp(L(c),0.,1.);
@@ -130,7 +133,9 @@ void main(){
  c=vec3(texture2D(lut,vec2(c.r*.996+.002,.5)).r,texture2D(lut,vec2(c.g*.996+.002,.5)).g,texture2D(lut,vec2(c.b*.996+.002,.5)).b);
  // vibrance, saturation, HSL
  vec3 h=toHsv(c);
- c=mix(vec3(L(c)),c,max(0.,1.+saturation+vibrance*(1.-h.y)));
+ // vibrance: warna yang masih pudar dinaikkan lebih banyak; hue kulit (15-45 derajat) diredam
+ float hd=h.x*360.,skin=smoothstep(0.,15.,hd)*(1.-smoothstep(45.,65.,hd));
+ c=mix(vec3(L(c)),c,max(0.,1.+saturation+vibrance*(1.-h.y)*(1.-.7*skin)));
  h=toHsv(clamp(c,0.,1.));float H=h.x*360.;
  float k[8];k[0]=hw(H,0.);k[1]=hw(H,30.);k[2]=hw(H,60.);k[3]=hw(H,120.);k[4]=hw(H,180.);k[5]=hw(H,240.);k[6]=hw(H,270.);k[7]=hw(H,300.);
  vec3 m=vec3(0);float g=0.,t=0.;for(int i=0;i<8;i++){m+=hsl[i]*k[i];g+=bwm[i]*k[i];t+=k[i];}
@@ -155,8 +160,46 @@ void main(){
   else c*=pow(2.,k*1.8);}
  c=applyFilmGrain(clamp(c,0.,1.),v,res/px,grain,gsize,grough);
  if(bw>.5)c=vec3(L(c));
+ if(clipw>.5){float hi=max(c.r,max(c.g,c.b));if(hi>=.996)c=vec3(1,.1,.1);else if(hi<=.008)c=vec3(.1,.45,1);}
  gl_FragColor=vec4(clamp(c,0.,1.),1);
 }`;
+
+/* ---------- White balance: adaptasi kromatik Bradford (LMS) di RGB linear ---------- */
+const mul3 = (a, b) => [0,1,2].flatMap(r => [0,1,2].map(c => a[r*3]*b[c] + a[r*3+1]*b[3+c] + a[r*3+2]*b[6+c]));
+const app3 = (m, v) => [0,1,2].map(r => m[r*3]*v[0] + m[r*3+1]*v[1] + m[r*3+2]*v[2]);
+const RGB_XYZ = [.4124564,.3575761,.1804375, .2126729,.7151522,.0721750, .0193339,.1191920,.9503041];
+const XYZ_RGB = [3.2404542,-1.5371385,-.4985314, -.9692660,1.8760108,.0415560, .0556434,-.2040259,1.0572252];
+const BFD = [.8951,.2664,-.1614, -.7502,1.7135,.0367, .0389,-.0685,1.0296];
+const BFD_INV = [.9869929,-.1470543,.1599627, .4323053,.5183603,.0492912, -.0085287,.0400428,.9684867];
+const planck = T => [ // lokus benda hitam di CIE 1960 uv (Krystek)
+  (.860117757 + 1.54118254e-4*T + 1.28641212e-7*T*T) / (1 + 8.42420235e-4*T + 7.08145163e-7*T*T),
+  (.317398726 + 4.22806245e-5*T + 4.20481691e-8*T*T) / (1 - 2.89741816e-5*T + 1.61456053e-7*T*T)];
+const D65 = [.19783, .31222], D65_MIRED = 1e6/6504;
+// temp, tint: -1..1. Positif = lebih hangat / lebih magenta. Luminance putih tetap (row-major).
+function wbMatrix(temp = 0, tint = 0) {
+  if (!temp && !tint) return [1,0,0, 0,1,0, 0,0,1];
+  const T = 1e6/(D65_MIRED + temp*88), p = planck(T), base = planck(6504), a = planck(T*.99), b = planck(T*1.01);
+  let nx = -(b[1]-a[1]), ny = b[0]-a[0]; const len = Math.hypot(nx, ny) * (ny < 0 ? -1 : 1); nx /= len; ny /= len; // normal ke arah hijau
+  const u = D65[0] + p[0] - base[0] - nx*tint*.02, v = D65[1] + p[1] - base[1] - ny*tint*.02;
+  const k = 2*u - 8*v + 4, x = 3*u/k, y = 2*v/k;
+  const src = app3(BFD, app3(RGB_XYZ, [1,1,1])), dst = app3(BFD, [x/y, 1, (1-x-y)/y]);
+  const gain = [dst[0]/src[0],0,0, 0,dst[1]/src[1],0, 0,0,dst[2]/src[2]];
+  return mul3(XYZ_RGB, mul3(BFD_INV, mul3(gain, mul3(BFD, RGB_XYZ))));
+}
+const columns = m => [0,3,6,1,4,7,2,5,8].map(i => m[i]);
+// kebalikannya untuk eyedropper: cari temp & tint yang membuat sampel jadi netral
+function wbNeutral(rgb) {
+  const lin = rgb.map(c => c <= .04045 ? c/12.92 : ((c + .055)/1.055)**2.4);
+  const err = (t, n) => { const [r, g, b] = app3(wbMatrix(t, n), lin).map(v => Math.max(v, 1e-5)); return [Math.log(r/g), Math.log(b/g)]; };
+  const clamp = v => Math.max(-1, Math.min(1, v));
+  let t = 0, n = 0;
+  for (let i = 0; i < 12; i++) {
+    const e = err(t, n), h = 1e-3, a = err(t+h, n), b = err(t, n+h);
+    const p = (a[0]-e[0])/h, q = (b[0]-e[0])/h, r = (a[1]-e[1])/h, s = (b[1]-e[1])/h, D = p*s - q*r || 1;
+    t = clamp(t - (e[0]*s - q*e[1])/D); n = clamp(n - (p*e[1] - e[0]*r)/D);
+  }
+  return [t, n];
+}
 
 class Engine {
   constructor(canvas) {
@@ -190,13 +233,24 @@ class Engine {
     const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     if (this.base) this.base.width = 0; // lepas memori foto sebelumnya
-    this.base = c; this.hk = this.mk = null; this.cache = [];
+    this.base = c; this.live = null; this.hk = this.mk = null; this.cache = [];
+  }
+  setVideo(video, w, h) { // frame diambil langsung dari <video> setiap render
+    const base = { width: w, height: h, getContext: () => { // salinan frame hanya saat eyedropper butuh
+      const c = document.createElement('canvas'); c.width = base.width; c.height = base.height;
+      const g = c.getContext('2d'); g.drawImage(video, 0, 0, c.width, c.height); return g;
+    } };
+    if (this.base) this.base.width = 0;
+    this.base = base; this.live = video; this.hk = this.mk = null; this.cache = [];
   }
   upload(unit, ...args) { const g = this.gl; g.activeTexture(g.TEXTURE0 + unit); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, ...args); }
   prepare(edit) { // heal & mask hanya dihitung ulang bila berubah
-    const g = this.gl, heals = edit.heals || [], masks = edit.masks || [], B = this.base;
+    const g = this.gl, live = this.live, heals = live ? [] : edit.heals || [], B = this.base;
+    // video: heal & kuas tidak dijalankan per frame
+    const masks = live ? (edit.masks || []).map(m => ({ ...m, comps: m.comps.filter(c => c.type !== 'brush') })) : edit.masks || [];
     const hk = JSON.stringify(heals);
-    if (hk !== this.hk) {
+    if (live) this.upload(0, g.RGBA, g.UNSIGNED_BYTE, live);
+    else if (hk !== this.hk) {
       const c = this.work ||= el('canvas'); c.width = B.width; c.height = B.height; c.getContext('2d').drawImage(B, 0, 0); // set width = kosongkan
       applyHeals(c, heals); this.upload(0, g.RGBA, g.UNSIGNED_BYTE, c); this.hk = hk;
     }
@@ -213,6 +267,7 @@ class Engine {
     const c = edit.crop || { x: 0, y: 0, w: 1, h: 1, angle: 0, turn: 0 };
     let w = Math.max(1, Math.round(B.width*c.w)), h = Math.max(1, Math.round(B.height*c.h));
     if (c.turn & 1) [w, h] = [h, w];
+    if (live) { w = Math.max(2, w - w % 2); h = Math.max(2, h - h % 2); } // encoder butuh ukuran genap
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
     g.viewport(0, 0, w, h); g.uniform1f(this.u('oa'), w/h);
     const m = homography(edit.quad); g.uniformMatrix3fv(this.u('hom'), false, [0,3,6,1,4,7,2,5,8].map(i => m[i]));
@@ -223,6 +278,7 @@ class Engine {
     const n = (m, ...k) => k.map(x => (m.adj[x] || 0)/100);
     g.uniform4fv(this.u('ma'), each(m => n(m, 'exposure','contrast','saturation','temp')));
     g.uniform4fv(this.u('mb'), each(m => n(m, 'highlights','shadows','tint','clarity')));
+    g.uniformMatrix3fv(this.u('mwb[0]'), false, each(m => columns(wbMatrix(...n(m, 'temp', 'tint')))));
     g.uniform4fv(this.u('mr'), each(m => [m.range.type, (m.range.lo || 0)/100, (m.range.hi ?? 100)/100, (m.range.tol || 0)/100]));
     g.uniform3fv(this.u('mc'), each(m => m.range.col));
   }
@@ -231,6 +287,8 @@ class Engine {
     this.prepare(edit); g.activeTexture(g.TEXTURE1);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 256, 1, 0, g.RGBA, g.UNSIGNED_BYTE, lut);
     FLOATS.forEach(k => g.uniform1f(this.u(k), v(k)));
+    g.uniformMatrix3fv(this.u('wbm'), false, columns(wbMatrix(v('temp'), v('tint'))));
+    g.uniform1f(this.u('gseed'), this.seed || 0); g.uniform1f(this.u('clipw'), this.clip ? 1 : 0);
     g.uniform1f(this.u('mirror'), a.mirror || 0); g.uniform1f(this.u('kal'), a.kal || 0);
     const P = edit.point;
     g.uniform1f(this.u('pon'), P ? 1 : 0); g.uniform3fv(this.u('pc'), P || [0, 0, 0]);

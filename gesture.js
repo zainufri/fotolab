@@ -33,7 +33,7 @@ function cancelTool() { // jari kedua: batalkan sapuan/tekan lama yang terlanjur
   drag = null; path = null; overlay(); if (cur) render();
 }
 stage.addEventListener('pointerdown', e => {
-  if (!cur || e.target.closest('#zoom,#cull,#wipe')) return;
+  if (!cur || e.target.closest('#zoom,#cull,#wipe,#vbar')) return;
   pts.set(e.pointerId, [e.clientX, e.clientY]);
   if (pts.size === 2) { multi = true; pan = null; cancelTool(); pinch = two(); return stop(e); }
   multi = false; tap = { x: e.clientX, y: e.clientY, t: e.timeStamp };

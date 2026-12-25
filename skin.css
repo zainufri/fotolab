@@ -251,3 +251,17 @@ body{height:var(--app-h,100dvh)}
 #panel .grade .sl input{order:-1;min-width:0}
 /* Kontrol warna yang mati saat B&W */
 #panel [inert]{opacity:.3;filter:grayscale(1)}
+/* Mode video */
+.vsrc{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1}
+#vbar{flex:none;align-self:stretch;display:flex;align-items:center;gap:6px;margin-top:8px;padding:4px 6px;position:relative;z-index:4;background:var(--pan);border:1px solid var(--ln);border-radius:14px}
+#vbar button{flex:none;display:flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:0 8px;background:none}
+#vtime{flex:none;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#vtrack{flex:1;min-width:80px;position:relative;display:flex;align-items:center}
+#vseek{width:100%;height:36px;touch-action:none;position:relative}
+#vrange{position:absolute;top:50%;height:8px;margin-top:-4px;border-radius:4px;background:#8888;pointer-events:none}
+@media(pointer:coarse){#vbar button{min-width:44px;min-height:44px}#vseek{height:44px}}
+.video main #view{margin-top:auto}.video #vbar{margin-top:auto}
+.video main #zoom{bottom:66px}.video main #cropbar{bottom:66px}.video.cropping main{padding-bottom:8px}
+.video.cropping main #view{margin-bottom:72px}
+.video #cull{display:none}
+#vprog{min-width:300px}#vprog progress{width:100%;margin-bottom:12px}
