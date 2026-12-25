@@ -154,6 +154,7 @@ void main(){
   else if(vmode>.5)c*=max(1.+k*(vignette<0.?1.:.8),0.);
   else c*=pow(2.,k*1.8);}
  c=applyFilmGrain(clamp(c,0.,1.),v,res/px,grain,gsize,grough);
+ if(bw>.5)c=vec3(L(c));
  gl_FragColor=vec4(clamp(c,0.,1.),1);
 }`;
 
@@ -235,12 +236,13 @@ class Engine {
     g.uniform1f(this.u('pon'), P ? 1 : 0); g.uniform3fv(this.u('pc'), P || [0, 0, 0]);
     g.uniform3fv(this.u('hsl'), [...Array(8)].flatMap((_, i) => [v('h'+i), v('s'+i), v('l'+i)]));
     g.uniform1fv(this.u('bwm'), [...Array(8)].map((_, i) => v('bw'+i)));
-    g.uniform3fv(this.u('grade'), [0,1,2,3].flatMap(i => [(a[`g${i}h`] || 0) / 360, v(`g${i}s`), v(`g${i}l`)]));
+    g.uniform3fv(this.u('grade'), [0,1,2,3].flatMap(i => [(a[`g${i}h`] || 0) / 360, v(`g${i}s`), v(`g${i}l`)]).map(x => a.bw ? 0 : x));
     const T3 = LUTS.get(edit.lutId); // lutamt dimatikan bila LUT tidak ada
     if (T3) {
       if (this.lk !== T3.id) { this.upload(3, T3.cols*T3.n, T3.rows*T3.n, 0, g.RGBA, g.UNSIGNED_BYTE, T3.data); this.lk = T3.id; }
       g.uniform1f(this.u('lsize'), T3.n); g.uniform2f(this.u('lgrid'), T3.cols, T3.rows); g.uniform3fv(this.u('dmin'), T3.min); g.uniform3fv(this.u('dmax'), T3.max);
     } else g.uniform1f(this.u('lutamt'), 0);
+    if (a.bw) g.uniform1f(this.u('lutamt'), 0);
     const B = this.base; g.uniform2f(this.u('res'), B.width, B.height); g.uniform1f(this.u('px'), Math.max(B.width, B.height) / 2048);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
   }

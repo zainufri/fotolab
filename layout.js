@@ -16,7 +16,12 @@ TABS.Light = () => { // tone + kurva jadi satu, tidak bisa dilipat
   return [el('div', {}, ...[...tone.children].slice(1), el('p', { className: 'note', textContent: 'Tone curve' }), ...[...curve.children].slice(1))];
 };
 // Optics tidak punya tab sendiri: isinya dibagi ke Color dan Crop
-TABS.Color = () => [...BASE.Color(), ...pickSecs(BASE.Optics(), ['Calibration'])];
+TABS.Color = () => {
+  const list = [...BASE.Color(), ...pickSecs(BASE.Optics(), ['Calibration'])];
+  if (cur.edit.adj.bw) for (const d of list.filter(d => d.tagName === 'DETAILS'))
+    for (const n of d.querySelectorAll(':scope > :not(summary), summary button')) n.inert = true;
+  return list;
+};
 TABS.Effects = () => pickSecs([...BASE.Effects(), ...BASE.Detail()], ['Presence', 'Noise reduction', 'Sharpening', 'Vignette', 'Glow & lens', 'Grain', 'Mirror', 'Kaleidoscope']);
 TABS.Crop = () => onPts() ? BASE.Optics() : [...BASE.Crop(), ...pickSecs(BASE.Optics(), ['Perspective', 'Transform', 'Fisheye & lens'])];
 TABS.Heal = BASE.Heal; TABS.Mask = BASE.Mask;

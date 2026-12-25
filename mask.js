@@ -81,7 +81,7 @@ TABS.Mask = () => {
       btn('Undo', () => { m.comps.pop(); T.shape = -1; redraw(); }),
       ...(k ? [btn('Delete shape', () => { m.comps.splice(T.shape, 1); T.shape = -1; redraw(); })] : []),
       btn('Delete mask', () => { list.splice(T.mask, 1); T.mask = 0; T.shape = -1; redraw(); })),
-    sec('Adjust this area', ...['exposure','contrast','highlights','shadows','temp','tint','saturation','clarity'].map(a => mini(m.adj, a, a[0].toUpperCase()+a.slice(1), -100, 100))),
+    sec('Adjust this area', ...['exposure','contrast','highlights','shadows','temp','tint','saturation','clarity'].map(a => Object.assign(mini(m.adj, a, a[0].toUpperCase()+a.slice(1), -100, 100), { inert: !!cur.edit.adj.bw && /^(temp|tint|saturation)$/.test(a) }))),
     sec('Limit by', tiles(...['None','Luminance','Color'].map((n, i) => btn(n, () => { m.range.type = i; redraw(); }, m.range.type === i))),
       ...(m.range.type === 1 ? [mini(m.range, 'lo', 'Min', 0, 100), mini(m.range, 'hi', 'Max', 0, 100)] : []),
       ...(m.range.type === 2 ? [tiles(tile(ART.picker, 'Pick color', () => { T.colorPick = true; panel(); }, T.colorPick)), mini(m.range, 'tol', 'Tolerance', 1, 100)] : []))];

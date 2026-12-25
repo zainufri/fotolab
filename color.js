@@ -12,40 +12,50 @@ function tinted(node, track) {
 }
 const tslider = (key, label, track, min, max) => tinted(slider(key, label, min, max), track);
 
+// Slot ke-9 di deret warna = point color yang diambil dari foto
+const POINT = 8;
+let wantPoint = false;
+
 function mixer() {
-  const a = cur.edit.adj, keys = i => a.bw ? ['bw'+i] : ['h'+i, 's'+i, 'l'+i];
-  const dots = el('div', { className: 'swatches', role: 'radiogroup' }, ...COLORS.map((n, i) => {
-    const b = el('button', { className: 'swatch', title: n, ariaLabel: n, role: 'radio', ariaChecked: String(i === mixSel), onclick: () => { mixSel = i; panel(); } });
-    b.style.setProperty('--c', hsl(MIX[i]));
+  const a = cur.edit.adj, P = cur.edit.point, keys = i => i === POINT ? ['phue', 'psat', 'plum'] : ['h'+i, 's'+i, 'l'+i];
+  if (wantPoint && !pick) { if (P) mixSel = POINT; wantPoint = false; }
+  if (mixSel === POINT && !P) mixSel = 0;
+  const css = ([h, s, v]) => { const f = n => { const k = (n + h*6) % 6; return Math.round(255*v*(1 - s*Math.max(0, Math.min(k, 4-k, 1)))); }; return `rgb(${f(5)},${f(3)},${f(1)})`; };
+  const names = P ? [...COLORS, 'Point color'] : COLORS;
+  const dots = el('div', { className: 'swatches', role: 'radiogroup' }, ...names.map((n, i) => {
+    const b = el('button', { className: 'swatch' + (i === POINT ? ' point' : ''), title: n, ariaLabel: n, role: 'radio', ariaChecked: String(i === mixSel), onclick: () => { mixSel = i; panel(); } });
+    b.style.setProperty('--c', i === POINT ? css(P) : hsl(MIX[i]));
     return b;
   }));
   const mark = () => [...dots.children].forEach((b, i) => b.classList.toggle('edited', keys(i).some(k => a[k])));
-  const i = mixSel, h = MIX[i];
-  const rows = a.bw ? [tslider('bw'+i, COLORS[i] + ' brightness', grad('#000', hsl(h), '#fff'))] : [
-    tslider('h'+i, 'Hue', grad(hsl(h-30), hsl(h), hsl(h+30))),
-    tslider('s'+i, 'Saturation', grad(hsl(h, 0), hsl(h, 100))),
-    tslider('l'+i, 'Luminance', grad('#111', hsl(h), '#fff'))];
-  const box = el('div', {}, dots, ...rows); box.oninput = mark; mark();
+  let rows, paint = () => {};
+  if (mixSel === POINT) {
+    const from = el('i'), to = el('i'), h = P[0]*360, c = v => Math.min(1, Math.max(0, v));
+    paint = () => {
+      from.style.background = css(P);
+      to.style.background = css([((P[0] + (a.phue||0)*.0015) % 1 + 1) % 1, c(P[1]*(1 + (a.psat||0)/100)), c(P[2]*(1 + (a.plum||0)/200))]);
+    };
+    rows = [el('div', { className: 'pair', title: 'Picked color → result' }, from, to),
+      tslider('phue', 'Hue', grad(hsl(h-54), hsl(h), hsl(h+54))), tslider('psat', 'Saturation', grad(hsl(h, 0), hsl(h, 100))),
+      tslider('plum', 'Luminance', grad('#111', hsl(h), '#fff')), slider('prange', 'Range', 0, 100),
+      el('div', { className: 'acts' }, btn('Remove point color', () => { cur.edit.point = null; a.phue = a.psat = a.plum = 0; mixSel = 0; changed(); panel(); }))];
+  } else {
+    const h = MIX[mixSel];
+    rows = [
+      tslider('h'+mixSel, 'Hue', grad(hsl(h-30), hsl(h), hsl(h+30))),
+      tslider('s'+mixSel, 'Saturation', grad(hsl(h, 0), hsl(h, 100))),
+      tslider('l'+mixSel, 'Luminance', grad('#111', hsl(h), '#fff'))];
+  }
+  const box = el('div', {}, dots, ...rows); box.oninput = () => { mark(); paint(); }; mark(); paint();
   return box;
 }
 
-function pointUI() {
-  const a = cur.edit.adj, P = cur.edit.point;
-  const css = ([h, s, v]) => { const f = n => { const k = (n + h*6) % 6; return Math.round(255*v*(1 - s*Math.max(0, Math.min(k, 4-k, 1)))); }; return `rgb(${f(5)},${f(3)},${f(1)})`; };
-  const from = el('i'), to = el('i');
-  const paint = () => {
-    if (!P) return;
-    from.style.background = css(P);
-    const c = v => Math.min(1, Math.max(0, v));
-    to.style.background = css([((P[0] + (a.phue||0)*.0015) % 1 + 1) % 1, c(P[1]*(1 + (a.psat||0)/100)), c(P[2]*(1 + (a.plum||0)/200))]);
-  };
-  const h = P ? P[0]*360 : 0;
-  const box = el('div', {}, tiles(tile(ART.picker, 'Pick color', () => setPick('point'), pick === 'point')),
-    ...(P ? [el('div', { className: 'pair', title: 'Picked color → result' }, from, to),
-      tslider('phue', 'Hue', grad(hsl(h-54), hsl(h), hsl(h+54))), tslider('psat', 'Saturation', grad(hsl(h, 0), hsl(h, 100))),
-      tslider('plum', 'Luminance', grad('#111', hsl(h), '#fff')), slider('prange', 'Range', 0, 100)] : [note('Pick a color from the photo to adjust only that color.')]));
-  box.oninput = paint; paint();
-  return box;
+// Eyedropper point color menempel di judul Color mixer
+function mixerSec() {
+  const s = sec('Color mixer', mixer());
+  s.firstChild.append(el('button', { type: 'button', className: 'sumpick' + (pick === 'point' ? ' on' : ''), title: 'Point color: pick from photo', ariaLabel: 'Pick point color', ariaPressed: String(pick === 'point'), innerHTML: ART.picker,
+    onclick: e => { e.preventDefault(); e.stopPropagation(); opened.add('Color mixer'); wantPoint = true; setPick('point'); } }));
+  return s;
 }
 
 function setPick(mode) {
@@ -53,15 +63,27 @@ function setPick(mode) {
   if (pick) toast('Drag on the photo, release to pick');
 }
 
+// Color / B&W dipilih paling awal; saat B&W semua pengatur warna mati (nilainya tetap tersimpan)
+function setBW(v) {
+  if (v && pick) { pick = null; document.body.classList.remove('pick'); hideLoupe(); }
+  cur.edit.adj.bw = v; changed(); panel();
+}
+function profile() {
+  const bw = !!cur.edit.adj.bw, opt = (t, v) => el('button', { type: 'button', textContent: t, className: bw === !!v ? 'on' : '', ariaPressed: String(bw === !!v), onclick: () => setBW(v) });
+  return el('div', {}, el('div', { className: 'how' }, opt('Color', 0), opt('B&W', 100)), ...(bw ? [note('B&W is on. Color controls are off.')] : []));
+}
+
 TABS.Color = () => {
   const a = cur.edit.adj; a.gblend ??= DEF.gblend;
   return [
+    profile(),
     sec('White balance', tiles(tile(ART.picker, 'Pick neutral', () => setPick('wb'), pick === 'wb')),
       tslider('temp', 'Temp', grad('#3b82f6', '#ddd', '#f5b301')), tslider('tint', 'Tint', grad('#22c55e', '#ddd', '#d946ef')),
       tslider('vibrance', 'Vibrance', grad('#777', '#5b8fb0', '#e0559b')), tslider('saturation', 'Saturation', grad('#777', '#f44', '#fc0', '#3c6', '#36f'))),
-    sec('Color mixer', el('nav', {}, btn('Color', () => { a.bw = 0; changed(); panel(); }, !a.bw), btn('B&W', () => { a.bw = 100; changed(); panel(); }, !!a.bw)), mixer()),
-    sec('Point color', pointUI()),
-    sec('Color grading', ...['Shadows', 'Midtones', 'Highlights', 'Global'].map((n, i) => wheel(i, n)), slider('gblend', 'Blending', 0, 100), slider('gbal', 'Balance'))
+    mixerSec(),
+    sec('Color grading', el('div', { className: 'grade' }, ...['Shadows', 'Midtones', 'Highlights', 'Global'].map((n, i) => {
+      const w = wheel(i, n); w.querySelector('.sl span').textContent = 'Lum'; return w;
+    })), slider('gblend', 'Blending', 0, 100), slider('gbal', 'Balance'))
   ];
 };
 
