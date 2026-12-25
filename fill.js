@@ -94,8 +94,8 @@ function inpaint(data, hole, w, h) {
 /* ---------- Sapuan Heal ---------- */
 const fillCache = new Map();
 function fillStroke(c, s, key) {
-  const g = c.getContext('2d'), W = c.width, H = c.height, br = Math.ceil(s.r*Math.max(W, H)), pad = Math.max(40, br*2);
-  const xs = s.pts.map(p => p[0]*W), ys = s.pts.map(p => p[1]*H);
+  const g = c.getContext('2d'), W = c.width, H = c.height, br = Math.ceil(s.r*Math.max(W, H)), xs = s.pts.map(p => p[0]*W), ys = s.pts.map(p => p[1]*H);
+  const pad = Math.ceil(Math.max(40, br*2, (Math.max(...xs) - Math.min(...xs))/2, (Math.max(...ys) - Math.min(...ys))/2));
   const x = Math.max(0, Math.floor(Math.min(...xs) - pad)), y = Math.max(0, Math.floor(Math.min(...ys) - pad));
   const w = Math.min(W, Math.ceil(Math.max(...xs) + pad)) - x, h = Math.min(H, Math.ceil(Math.max(...ys) + pad)) - y;
   if (w < 1 || h < 1) return;

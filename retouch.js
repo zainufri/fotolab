@@ -1,8 +1,9 @@
 // Tab Retouch: heal frequency separation, haluskan kulit, gigi, mata, kemerahan, dodge & burn
 const RT = [['heal','Heal',ART.heal],['clone','Clone',ART.clone],['smooth','Smooth',ico('M3 12c3-4 6-4 9 0s6 4 9 0')],['teeth','Teeth',ico('M7 4c-4 0-4 6-2 9 1 3 1 7 3 7s2-6 4-6 2 6 4 6 2-4 3-7c2-3 2-9-2-9-2 0-3 1-5 1S9 4 7 4z')],
   ['eyes','Eyes',ico('M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6')],['red','Redness',ico('M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z')],['dodge','Dodge',ico('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3')],['burn','Burn',ico('M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z')]];
-T.mode = 'heal'; T.amt = 60;
+T.mode = 'heal'; T.amt = 60; T.hsize = 8; // jari-jari = hsize/500 dari sisi panjang
 const needsSource = () => T.mode === 'clone';
+const LASSO = ico('M12 4c5 0 9 2.500 9 6s-4 6-9 6-9-2.500-9-6 4-6 9-6M7 15c-2 1-2 3 0 3s2 2 0 3');
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 
 // box blur 2× dengan bobot: piksel berbobot 0 tidak ikut dirata-rata
@@ -97,15 +98,15 @@ ov.onpointerdown = e => {
 };
 ov.onpointerup = ov.onpointercancel = e => {
   if (tab !== 'Heal') return xUp(e);
-  if (path) {
-    const s = { r: T.size/100, pts: path };
+  if (path && !(T.lasso && path.length < 3)) {
+    const s = { r: T.lasso ? 0 : T.hsize/500, pts: path };
     if (T.mode === 'clone') Object.assign(s, { heal: false, dx: T.offset[0], dy: T.offset[1] });
     else if (T.mode === 'heal') s.mode = 'fill';
     else Object.assign(s, { mode: T.mode, amt: T.amt });
     const list = cur.edit.heals, add = () => { list.push(s); changed(); overlay(); };
     if (s.mode === 'fill') { toast('Filling…'); setTimeout(add, 60); } else add(); // beri waktu toast tampil
   }
-  path = null;
+  path = null; overlay();
 };
 
 /* ---------- Panel ---------- */
@@ -121,6 +122,39 @@ TABS.Heal = () => {
     sec('Retouch', tiles(...RT.map(([k, n, art]) => tile(art, n, () => { T.mode = k; T.picking = false; if (k !== 'clone') T.source = null; panel(); }, T.mode === k))),
       tiles(...(needsSource() ? [tile(ART.target, 'Source', () => { T.picking = true; panel(); }, T.picking)] : []),
         tile(ART.undo, 'Undo', () => { cur.edit.heals.pop(); changed(); panel(); }), tile(ART.trash, 'All', () => { cur.edit.heals = []; changed(); panel(); })),
-      mini(T, 'size', 'Brush size', 1, 30, () => {}), ...(needsSource() ? [] : [mini(T, 'amt', 'Strength', 5, 100, () => {})]),
-      note(needsSource() ? (T.source ? 'Brush over the area to fix.' : 'Tap Source, then tap a clean area of the photo.') : T.mode === 'heal' ? 'Brush over the blemish or object to remove it.' : 'Brush over the area.'))];
+      tiles(tile(ART.brush, 'Brush', () => { T.lasso = false; panel(); }, !T.lasso), tile(LASSO, 'Lasso', () => { T.lasso = true; panel(); }, T.lasso)),
+      ...(T.lasso ? [] : [mini(T, 'hsize', 'Brush size', 1, 60, showBrush)]), ...(needsSource() ? [] : [mini(T, 'amt', 'Strength', 5, 100, () => {})]),
+      note(T.lasso && (!needsSource() || T.source) ? 'Circle an area. The ends close when you lift.' : needsSource() ? (T.source ? 'Brush over the area to fix.' : 'Tap Source, then tap a clean area of the photo.') : T.mode === 'heal' ? 'Brush over the blemish or object to remove it.' : 'Brush over the area.'))];
 };
+
+/* ---------- Tampilan kuas: selebar area yang benar-benar kena ---------- */
+function brushPx(v) { // diameter kuas dalam piksel overlay di titik layar v
+  const s = toSrc(v), R = T.hsize/500 * Math.max(engine.base.width, engine.base.height);
+  const a = toScr(s), b = toScr([s[0] + R/engine.base.width, s[1]]);
+  return 2 * Math.hypot((b[0]-a[0])*ov.width, (b[1]-a[1])*ov.height);
+}
+function paintBrush(pts) {
+  const p = pts.map(q => [q[0]*ov.width, q[1]*ov.height]), d = brushPx(pts.at(-1));
+  og.save(); og.lineCap = og.lineJoin = 'round';
+  if (T.lasso) {
+    og.beginPath(); p.forEach(q => og.lineTo(...q)); og.closePath();
+    og.fillStyle = '#ff3b5c59'; og.fill();
+    for (const [c, w, dash] of [['#000a', 3.5, []], ['#fff', 1.5, [6, 5]]]) { og.strokeStyle = c; og.lineWidth = w; og.setLineDash(dash); og.stroke(); }
+    og.restore(); return;
+  }
+  og.strokeStyle = '#ff3b5c'; og.globalAlpha = .45; og.lineWidth = d;
+  og.beginPath(); og.moveTo(...p[0]); p.forEach(q => og.lineTo(q[0] + .01, q[1])); og.stroke();
+  og.globalAlpha = 1; og.strokeStyle = '#fff'; og.lineWidth = 1.5; // lingkaran ujung kuas
+  og.beginPath(); og.arc(...p.at(-1), d/2, 0, 7); og.stroke(); og.restore();
+}
+const brushOverlay = overlay;
+overlay = screen => {
+  if (tab !== 'Heal' || !screen?.length) return brushOverlay(screen);
+  brushOverlay(null); if (cur) paintBrush(screen);
+};
+let brushT;
+function showBrush() { // contoh ukuran di tengah foto saat slider digeser
+  if (!cur) return;
+  overlay(); paintBrush([[.5, .5]]);
+  clearTimeout(brushT); brushT = setTimeout(() => overlay(), 900);
+}

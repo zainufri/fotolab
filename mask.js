@@ -64,15 +64,16 @@ TABS.Mask = () => {
   const mode = op => () => { T.op = op; if (k) k.op = op; redraw(); };
   const op = k ? k.op : T.op;
   return [masks,
-    sec('Draw', tiles(...['brush','linear','radial'].map(t => tile(ART[t], t[0].toUpperCase()+t.slice(1), () => { T.tool = t; T.shape = -1; panel(); }, T.tool === t))),
-      note({ brush: 'Paint on the photo.', linear: 'Drag on the photo from strong to faded.', radial: 'Drag from the center outward.' }[T.tool]),
-      ...(T.tool === 'brush' && !k ? [mini(T, 'size', 'Brush size', 1, 30, () => {})] : [])),
+    sec('Draw', tiles(...['brush','linear','radial'].map(t => tile(ART[t], t[0].toUpperCase()+t.slice(1), () => { T.tool = t; T.lasso = false; T.shape = -1; panel(); }, T.tool === t && !(t === 'brush' && T.lasso))),
+        tile(LASSO, 'Lasso', () => { T.tool = 'brush'; T.lasso = true; T.shape = -1; panel(); }, T.tool === 'brush' && T.lasso)),
+      note(T.tool === 'brush' && T.lasso ? 'Circle an area. The ends close when you lift.' : { brush: 'Paint on the photo.', linear: 'Drag on the photo from strong to faded.', radial: 'Drag from the center outward.' }[T.tool]),
+      ...(T.tool === 'brush' && !T.lasso && !k ? [mini(T, 'size', 'Brush size', 1, 30, () => {})] : [])),
     sec('Shapes', tiles(tile(ART.add, 'Add', mode(1), op > 0), tile(ART.sub, 'Subtract', mode(-1), op < 0)),
       sortable(tiles(...m.comps.map((c, i) => tile(ART[c.type], (c.op < 0 ? '− ' : '+ ') + c.n, () => { T.shape = i; panel(); }, i === T.shape))),
         m.comps, () => { T.shape = m.comps.indexOf(k); redraw(); }),
       ...(m.comps.length > 1 ? [note('Drag to reorder. A subtract shape only cuts the shapes before it.')] : []),
       ...(k?.type === 'radial' ? [mini({ get f() { return k.f ?? 50; }, set f(v) { k.f = v; } }, 'f', 'Feather', 0, 100)] : []),
-      ...(k?.type === 'brush' ? [mini({ get s() { return Math.round(k.r*100); }, set s(v) { k.r = v/100; } }, 's', 'Brush size', 1, 30)] : []),
+      ...(k?.type === 'brush' && k.r ? [mini({ get s() { return Math.round(k.r*100); }, set s(v) { k.r = v/100; } }, 's', 'Brush size', 1, 30)] : []),
       tiles(tile(ART.eye, 'Overlay', () => { T.show = !T.show; panel(); }, T.show),
         tile(ART.undo, 'Undo', () => { m.comps.pop(); T.shape = -1; redraw(); }),
         ...(k ? [tile(ART.trash, 'Shape', () => { m.comps.splice(T.shape, 1); T.shape = -1; redraw(); })] : []),
@@ -134,7 +135,7 @@ ov.onpointerdown = e => {
   const i = m.comps.findLastIndex(k => near(pinOf(k)));
   if (i >= 0) { T.shape = i; drag = { c: m.comps[i], from: s, orig: structuredClone(m.comps[i].pts) }; return panel(); }
   drag = { from: s, at: v, make: true };
-  if (T.tool === 'brush') { drag = { c: { type: 'brush', op: T.op, r: T.size/100, pts: [s] }, paint: true }; m.comps.push(drag.c); T.shape = -1; changed(); }
+  if (T.tool === 'brush') { drag = { c: { type: 'brush', op: T.op, r: T.lasso ? 0 : T.size/100, pts: [s] }, paint: true }; m.comps.push(drag.c); T.shape = -1; changed(); }
 };
 ov.onpointermove = e => {
   if (tab !== 'Mask') return baseMove(e);
@@ -152,6 +153,7 @@ ov.onpointermove = e => {
 ov.onpointerup = ov.onpointercancel = e => {
   if (tab !== 'Mask') return baseUp(e);
   if (drag?.paint) T.shape = shapes().indexOf(drag.c);
+  if (drag?.paint && !drag.c.r && drag.c.pts.length < 3) shapes().pop(); // ketukan saja, bukan lasso
   if (drag?.c) { changed(); panel(); }
   drag = null;
 };

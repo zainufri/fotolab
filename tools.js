@@ -8,6 +8,11 @@ function mini(o, k, label, min, max, done = changed) {
 }
 // Sapuan lembut dalam piksel; pts ternormalisasi, r relatif sisi panjang
 function dabs(g, pts, r, W, H, ox = 0, oy = 0) {
+  if (!r) { // lasso
+    if (pts.length < 3) return;
+    g.save(); g.fillStyle = g.strokeStyle = '#fff'; g.beginPath(); pts.forEach(p => g.lineTo(p[0]*W - ox, p[1]*H - oy)); g.closePath(); g.fill();
+    g.globalAlpha = .4; g.lineJoin = 'round'; g.lineWidth = Math.max(1, Math.max(W, H)*.003); g.stroke(); g.restore(); return; // tepi sedikit lembut
+  }
   const R = Math.max(1, r * Math.max(W, H));
   const dab = (x, y) => { const q = g.createRadialGradient(x, y, R*.5, x, y, R); q.addColorStop(0, '#fff'); q.addColorStop(1, '#fff0'); g.fillStyle = q; g.fillRect(x-R, y-R, R*2, R*2); };
   pts.forEach((p, i) => {
