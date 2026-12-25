@@ -1,13 +1,13 @@
 // Layout ala Lightroom: semua edit dalam satu panel, rail tool di paling kanan
-const opened = new Set(['Light', 'Tone', 'Color', 'White balance', 'Color mixer', '4-point upright', 'LUT (.cube)', 'Masks', 'Draw', 'Shapes', 'Ratio', 'Rotate', 'Heal']);
+const opened = new Set(['Light', 'Tone', 'Color', 'White balance', 'Color mixer', 'Perspective', 'Grid', 'Transform', 'Fisheye & lens', 'LUT (.cube)', 'Masks', 'Draw', 'Shapes', 'Ratio', 'Rotate', 'Heal']);
 function keepOpen() { // ingat section mana yang terbuka
   document.querySelectorAll('#panel details').forEach(d => {
     const t = d.firstChild.textContent; d.open = opened.has(t);
     d.firstChild.onclick = () => setTimeout(() => d.open ? opened.add(t) : opened.delete(t));
   });
 }
-const GROUPED = ['Light', 'Color', 'Effects', 'Detail', 'Optics'].map(n => [n, TABS[n]]);
-const TOOLS = ['Crop', 'Heal', 'Mask', 'Upright'].map(n => [n, TABS[n]]);
+const GROUPED = ['Light', 'Color', 'Effects', 'Detail'].map(n => [n, TABS[n]]);
+const TOOLS = ['Crop', 'Optics', 'Heal', 'Mask'].map(n => [n, TABS[n]]);
 Object.keys(TABS).forEach(k => delete TABS[k]);
 TABS.Edit = () => GROUPED.map(([n, f]) => { const d = sec(n, ...f()); d.className = 'group'; return d; });
 TOOLS.forEach(([n, f]) => TABS[n] = f);

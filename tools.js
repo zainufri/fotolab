@@ -52,13 +52,14 @@ function maskAlpha(m, W, H) {
 /* ---------- Kanvas interaktif ---------- */
 const ov = el('canvas', { id: 'ov' }), og = ov.getContext('2d');
 $('main').insertBefore(ov, $('#view').nextSibling);
-const T = { mask: 0, tool: 'brush', op: 1, size: 5, heal: true, source: null, offset: null, picking: false, colorPick: false, ratio: 0, guide: 'thirds', show: true };
+const T = { mask: 0, tool: 'brush', op: 1, size: 5, heal: true, source: null, offset: null, picking: false, colorPick: false, ratio: 0, guide: 'thirds', gturn: 0, show: true };
 const turnMap = ([x, y], k) => [[x, y], [y, 1-x], [1-x, 1-y], [1-y, x]][k & 3];
 const getCrop = () => cur.edit.crop ||= { x: 0, y: 0, w: 1, h: 1, angle: 0, turn: 0 };
 function toSrc(v) { // cermin dari geometri di shader
   const e = shown(), c = e.crop || { x: 0, y: 0, w: 1, h: 1, angle: 0, turn: 0 }, n = k => (e.adj[k] || 0) / 100;
   const t = turnMap(v, c.turn), A = engine.base.width / engine.base.height, ang = c.angle * Math.PI / 180;
-  let x = (c.x + t[0]*c.w - .5)*A - n('offx')*.5, y = c.y + t[1]*c.h - .5 + n('offy')*.5;
+  const f = (q, on) => on ? 1 - q : q;
+  let x = (f(c.x + t[0]*c.w, c.fh) - .5)*A - n('offx')*.5, y = f(c.y + t[1]*c.h, c.fv) - .5 + n('offy')*.5;
   const a = -(n('rotate')*.7854 + ang), C = Math.cos(a), S = Math.sin(a); [x, y] = [C*x - S*y, S*x + C*y];
   const z = (Math.cos(ang) + Math.max(A, 1/A)*Math.abs(Math.sin(ang))) * (1 + n('scale')*.5); x /= z * (1 + n('aspect')*.5); y /= z;
   const k1 = n('distortion')*.3, k2 = n('dist2')*.3, r2 = x*x + y*y, rc = (A*A + 1)/4;
@@ -68,6 +69,42 @@ function toSrc(v) { // cermin dari geometri di shader
   return [(m[0]*X + m[1]*Y + m[2])/z, (m[3]*X + m[4]*Y + m[5])/z];
 }
 let path = null, start = null, orig = null;
+/* ---------- Grid komposisi (hanya di overlay, tidak ikut ekspor) ---------- */
+const GUIDES = [['thirds','Thirds'], ['phi','Golden'], ['diagonal','Diagonal'], ['triangle','Triangle'], ['spiral','Spiral'], ['grid','Grid'], ['ratios','Ratios'], ['none','None']];
+const TURNS = { spiral: 4, triangle: 2 }; // jumlah arah yang bisa diputar
+// garis bantu sebagai daftar polyline di kotak w×h
+function guidePaths(mode, w, h, turn = 0) {
+  const out = [], line = (...p) => out.push(p);
+  const cross = list => list.forEach(f => { line([w*f, 0], [w*f, h]); line([0, h*f], [w, h*f]); });
+  if (mode === 'thirds') cross([1/3, 2/3]);
+  else if (mode === 'phi') cross([.381966, .618034]);
+  else if (mode === 'grid') cross([1,2,3,4,5].map(i => i/6));
+  else if (mode === 'diagonal') {
+    const s = Math.min(w, h);
+    line([0, 0], [w, h]); line([w, 0], [0, h]);
+    line([0, 0], [s, s]); line([w, 0], [w-s, s]); line([0, h], [s, h-s]); line([w, h], [w-s, h-s]);
+  } else if (mode === 'triangle') {
+    const t = w*w / (w*w + h*h);
+    line([0, 0], [w, h]); line([w, 0], [w*t, h*t]); line([0, h], [w*(1-t), h*(1-t)]);
+  } else if (mode === 'spiral') { // busur 90° di dalam persegi-persegi persegi panjang emas
+    const F = 1.618034, pts = [], map = w >= h ? (u, v) => [u/F*w, v*h] : (u, v) => [v*w, u/F*h];
+    let x = 0, y = 0, rw = F, rh = 1;
+    for (let i = 0; i < 9; i++) {
+      const k = i % 4, s = k % 2 ? rw : rh;
+      const [cx, cy] = k === 0 ? [x+s, y+rh] : k === 1 ? [x, y+s] : k === 2 ? [x+rw-s, y] : [x+s, y+rh-s];
+      for (let j = 0; j <= 16; j++) { const a = Math.PI + (k + j/16) * Math.PI/2; pts.push(map(cx + Math.cos(a)*s, cy + Math.sin(a)*s)); }
+      if (k === 0) { x += s; rw -= s; } else if (k === 1) { y += s; rh -= s; } else if (k === 2) rw -= s; else rh -= s;
+    }
+    out.push(pts);
+  } else if (mode === 'ratios') {
+    for (const r of [1, 4/5, 16/9]) {
+      const bw = Math.min(w, h*r), bh = bw/r, x = (w-bw)/2, y = (h-bh)/2;
+      line([x, y], [x+bw, y], [x+bw, y+bh], [x, y+bh], [x, y]);
+    }
+  }
+  const n = TURNS[mode] ? turn % TURNS[mode] : 0;
+  return n ? out.map(l => l.map(([x, y]) => [n & 1 ? w-x : x, n & 2 ? h-y : y])) : out;
+}
 function overlay(screen) {
   const on = cur && ['Mask', 'Heal', 'Crop'].includes(tab);
   ov.hidden = !on; if (!on) return;
@@ -79,9 +116,13 @@ function overlay(screen) {
   const c = getCrop(), p = turnMap([c.x, c.y], 4-c.turn), q = turnMap([c.x+c.w, c.y+c.h], 4-c.turn);
   const x = Math.min(p[0], q[0])*W, y = Math.min(p[1], q[1])*H, w = Math.abs(q[0]-p[0])*W, h = Math.abs(q[1]-p[1])*H;
   og.fillStyle = '#000a'; og.fillRect(0, 0, W, H); og.clearRect(x, y, w, h); og.strokeRect(x, y, w, h);
-  og.lineWidth = .5; og.beginPath();
-  for (const f of T.guide === 'golden' ? [.382, .618] : T.guide === 'grid' ? [1,2,3,4,5].map(i => i/6) : [1/3, 2/3]) { og.moveTo(x+w*f, y); og.lineTo(x+w*f, y+h); og.moveTo(x, y+h*f); og.lineTo(x+w, y+h*f); }
-  og.stroke(); og.fillStyle = '#fff'; for (const i of [0,1]) for (const j of [0,1]) og.fillRect(x+w*i-6, y+h*j-6, 12, 12);
+  const lines = guidePaths(T.guide, w, h, T.gturn);
+  for (const [color, width] of [['#0006', 2], ['#fff9', 1]]) { // tepi gelap supaya terlihat di foto terang
+    og.strokeStyle = color; og.lineWidth = width; og.beginPath();
+    for (const l of lines) l.forEach(([px, py], i) => i ? og.lineTo(x+px, y+py) : og.moveTo(x+px, y+py));
+    og.stroke();
+  }
+  og.fillStyle = '#fff'; for (const i of [0,1]) for (const j of [0,1]) og.fillRect(x+w*i-6, y+h*j-6, 12, 12);
 }
 const at = e => { const r = ov.getBoundingClientRect(); return [(e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height].map(v => Math.min(1, Math.max(0, v))); };
 ov.onpointerdown = e => {
@@ -159,6 +200,11 @@ TABS.Crop = () => {
   sec('Overlay', row(...['thirds','grid','golden'].map(g => btn(g[0].toUpperCase()+g.slice(1), () => { T.guide = g; panel(); }, T.guide === g))))];
 };
 const baseShown = shown; // tab Crop menampilkan frame penuh
-shown = () => { const e = baseShown(); return tab === 'Crop' && e.crop ? { ...e, crop: { ...e.crop, x: 0, y: 0, w: 1, h: 1 } } : e; };
+shown = () => {
+  let e = baseShown();
+  // saat memakai alat, mirror/kaleidoskop disembunyikan supaya posisi jari pas dengan foto
+  if (['Crop', 'Mask', 'Heal'].includes(tab) || onPts()) e = { ...e, adj: { ...e.adj, mirror: 0, kal: 0 } };
+  return (tab === 'Crop' || onPts()) && e.crop ? { ...e, crop: { ...e.crop, x: 0, y: 0, w: 1, h: 1 } } : e;
+};
 const baseRender = render;
 render = () => { if (engine) engine.ov = tab === 'Mask' && T.show ? T.mask : -1; baseRender(); requestAnimationFrame(() => overlay(tab === 'Heal' && path ? start : null)); };

@@ -3,9 +3,9 @@ const GROUPS = {
   Light: 'exposure contrast highlights shadows whites blacks', Effects: 'texture clarity dehaze vignette grain',
   Color: 'gblend gbal temp tint vibrance saturation bw phue psat plum prange ' + [0,1,2,3,4,5,6,7].map(i => `h${i} s${i} l${i} bw${i}`).join(' ') + ' ' + [0,1,2,3].map(i => `g${i}h g${i}s g${i}l`).join(' '),
   Detail: 'sharp srad sdetail smask nrl nrc', Optics: 'distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs',
-  Curves: 'curves', PointColor: 'point', Masks: 'masks', Heals: 'heals', Crop: 'crop'
+  Curves: 'curves', PointColor: 'point', Masks: 'masks', Heals: 'heals', Crop: 'crop', Perspective: 'quad'
 };
-const WHOLE = ['Curves','PointColor','Masks','Heals','Crop'];
+const WHOLE = ['Curves','PointColor','Masks','Heals','Crop','Perspective'];
 const extract = (e, groups) => groups.reduce((o, g) => {
   if (WHOLE.includes(g)) o.other[GROUPS[g]] = structuredClone(e[GROUPS[g]]);
   else for (const k of GROUPS[g].split(' ')) o.adj[k] = e.adj[k] ?? DEF[k] ?? 0;
@@ -13,8 +13,8 @@ const extract = (e, groups) => groups.reduce((o, g) => {
 }, { adj: {}, other: {} });
 const core = e => { const { history, snapshots, hi, ...s } = e; return structuredClone(s); };
 const MAX_HISTORY = 40;
-const NAMES = { temp: 'Temp', tint: 'Tint', exposure: 'Exposure', sharp: 'Sharpening', nrl: 'Noise', nrc: 'Color noise', vmid: 'Vignette', vround: 'Vignette', vfeather: 'Vignette', gsize: 'Grain', grough: 'Grain', ca: 'Aberration', lutamt: 'LUT', gblend: 'Blending', gbal: 'Balance' };
-const PARTS = { masks: 'Mask', heals: 'Heal', crop: 'Crop', curves: 'Curve', point: 'Point color', quad: 'Upright', lutId: 'LUT' };
+const NAMES = { temp: 'Temp', tint: 'Tint', exposure: 'Exposure', sharp: 'Sharpening', nrl: 'Noise', nrc: 'Color noise', vmid: 'Vignette', vround: 'Vignette', vfeather: 'Vignette', gsize: 'Grain', grough: 'Grain', ca: 'Aberration', lutamt: 'LUT', gblend: 'Blending', gbal: 'Balance', kal: 'Kaleidoscope' };
+const PARTS = { masks: 'Mask', heals: 'Heal', crop: 'Crop', curves: 'Curve', point: 'Point color', quad: 'Perspective', lutId: 'LUT' };
 function labelOf(a, b) {
   const n = Object.keys(PARTS).filter(k => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)).map(k => PARTS[k]);
   for (const k in b.adj) if (b.adj[k] !== (a.adj[k] ?? DEF[k] ?? 0)) n.push(NAMES[k] || k[0].toUpperCase() + k.slice(1));
@@ -49,20 +49,22 @@ function jump(i) {
 }
 const step = d => { commitNow(); if (cur) jump(activeAt(cur.edit) + d); };
 
-function choose(title) {
+// Saat salin/sync, area (crop, mask, upright) ikut tercentang bila foto sumbernya memang punya
+const hasArea = k => !!{ Crop: cur?.edit.crop, Masks: cur?.edit.masks.length, Perspective: cur?.edit.quad }[k];
+function choose(title, areas) {
   return new Promise(ok => {
-    const d = el('dialog', {}, el('b', { textContent: title }), ...Object.keys(GROUPS).map(k => el('label', {}, el('span', {}, el('input', { type: 'checkbox', value: k, checked: !['Masks','Heals','Crop'].includes(k) }), ' '+k))));
+    const d = el('dialog', {}, el('b', { textContent: title }), ...Object.keys(GROUPS).map(k => el('label', {}, el('span', {}, el('input', { type: 'checkbox', value: k, checked: ['Masks','Heals','Crop','Perspective'].includes(k) ? !!areas && hasArea(k) : true }), ' '+k))));
     d.append(row(btn('Cancel', () => d.close()), btn('OK', () => d.close('ok'))));
     d.onclose = () => { ok(d.returnValue ? [...d.querySelectorAll(':checked')].map(i => i.value) : null); d.remove(); };
     document.body.append(d); d.showModal();
   });
 }
-async function copySettings() { const g = cur && await choose('Copy settings'); if (g) clip = extract(cur.edit, g); }
+async function copySettings() { const g = cur && await choose('Copy settings', true); if (g) clip = extract(cur.edit, g); }
 async function paste() { if (cur && clip) { await applyTo(cur, clip, 'Paste'); render(); panel(); } }
 async function sync() {
   const targets = photos.filter(p => sel.has(p.id) && p !== cur);
   if (!cur || !targets.length) return alert('Select target photos first (tick them or Ctrl/⌘+click).');
-  const g = await choose(`Sync to ${targets.length} photos`); if (!g) return;
+  const g = await choose(`Sync to ${targets.length} photos`, true); if (!g) return;
   const c = extract(cur.edit, g); for (const p of targets) await applyTo(p, c, 'Sync');
 }
 
@@ -151,7 +153,7 @@ function leftUI() {
 const basePanel = panel;
 panel = () => { basePanel(); leftUI(); render(); };
 const baseOpen = open;
-open = async p => { T.source = T.offset = null; T.mask = 0; await baseOpen(p); if (cur === p && !p.edit.history.length) record(p, 'Original'); };
+open = async p => { if (p !== cur) { T.ratio = 0; T.flip = false; editPts = false; } T.source = T.offset = null; T.mask = 0; await baseOpen(p); if (cur === p && !p.edit.history.length) record(p, 'Original'); };
 addEventListener('keydown', e => {
   const c = e.getModifierState?.('CapsLock'); if (c !== caps) { caps = c; cullUI(); }
   if (e.target.matches('input:not([type=range]),select') || document.querySelector('dialog[open]')) return;

@@ -1,4 +1,4 @@
-:root{--bg:#0d0e0e;--pan:#191a1a;--btn:#262727;--ln:#2b2c2c}
+:root{--sat:env(safe-area-inset-top,0px);--bg:#0d0e0e;--pan:#191a1a;--btn:#262727;--ln:#2b2c2c}
 body{font-family:"Plus Jakarta Sans",system-ui,sans-serif}
 button,.btn{border-radius:10px}
 header{background:var(--pan);border:1px solid var(--ln);border-radius:16px}
@@ -70,7 +70,7 @@ body.noR{grid-template-columns:var(--lw,240px) minmax(0,1fr) var(--rw,316px)}
 #gsize{display:none}
 .gal #gsize{display:flex;align-items:center;gap:8px;margin-left:auto;color:#8d908f}
 #gsize input{width:clamp(70px,18vw,180px)}
-.gal header #zoom,.gal #before,.gal #reset{display:none}
+.gal header #zoom,.gal #before,.gal #snapBtn{display:none}
 .th .del{display:none}
 .gal .th .del{display:flex;align-items:center;justify-content:center;position:absolute;top:3px;left:3px;width:28px;height:28px;min-height:0;padding:0;border-radius:50%;background:#000a;color:#fff}
 .gal .th .del svg{width:16px;height:16px}
@@ -103,3 +103,32 @@ body:not(.gal) #filter .dd{min-height:0;height:20px;padding:0 8px;font-size:12px
 }
 @media(min-width:1100px){#rs-lw{display:block;grid-area:l;justify-self:end;width:8px;margin-right:-8px;cursor:col-resize}}
 @media(max-width:1099px){#rs-lw{display:none}}
+/* iPad & layar sentuh: jangan tertutup status bar */
+@media(min-width:701px){
+body{padding:max(8px,calc(var(--sat) + 4px)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+#toast,#orig{top:calc(68px + var(--sat))}
+}
+@media(min-width:701px) and (max-width:1099px){
+#nav{top:max(8px,calc(var(--sat) + 4px));bottom:max(8px,env(safe-area-inset-bottom))}
+header{gap:2px;padding:4px}header button,header .btn{padding:8px}header .mini{display:none}header #export{padding:0 10px}
+}
+/* lingkaran centang tetap bulat di layar sentuh */
+.th button.tick{box-sizing:border-box;min-height:0;width:24px;height:24px;aspect-ratio:1;line-height:1;font-size:12px}
+body:not(.gal) .th button.tick{width:20px;height:20px;font-size:11px}
+.gal .th button.del{min-height:0;aspect-ratio:1}
+/* centang crop */
+#cropbar{position:absolute;z-index:3;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:10px;padding:6px;border-radius:999px;background:#191a1ae6;border:1px solid var(--ln)}
+#cropbar button{display:flex;align-items:center;justify-content:center;width:48px;height:48px;padding:0;border-radius:50%}
+#cropbar button.ok{background:#fff;color:#111}
+#cropbar svg{width:24px;height:24px}
+.cropping main{padding-bottom:84px}.cropping main #zoom{display:none}
+/* iPadOS kadang melaporkan inset atas 0 padahal status bar menimpa halaman */
+:root.ipad-app{--sat:max(env(safe-area-inset-top,0px),32px)}
+/* iPad potret: toolbar selebar layar supaya muat satu baris */
+@media(min-width:701px) and (max-width:1099px){
+body{grid-template-areas:"h h" "m s" "f s"}
+body.gal{grid-template-areas:"h h" "f f" "f f"}
+header{flex-wrap:nowrap}
+}
+#panel .tiles+.dd{width:100%;text-align:center;margin-bottom:8px}
+#panel .tile.sort{touch-action:none}#panel .tile.dragging{position:relative;z-index:5;opacity:.85}#panel .tile.over{outline:2px dashed #fff}

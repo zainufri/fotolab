@@ -1,7 +1,7 @@
 // Zoom/geser ala native, undo/redo, shortcut, swipe, drag & drop
 const stage = $('main');
 let zx = 0, zy = 0, space = false; window.ZOOM = 1;
-const tooling = () => ['Mask', 'Heal', 'Crop', 'Upright'].includes(tab);
+const tooling = () => ['Mask', 'Heal', 'Crop'].includes(tab) || onPts();
 function place() {
   const mx = Math.max(0, (view.offsetWidth*ZOOM - stage.clientWidth)/2), my = Math.max(0, (view.offsetHeight*ZOOM - stage.clientHeight)/2);
   zx = Math.min(mx, Math.max(-mx, zx)); zy = Math.min(my, Math.max(-my, zy));

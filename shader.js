@@ -2,7 +2,7 @@
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}`;
 const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill vhi vx vy vmode gthresh gspread lutamt lsize gblend gbal'.split(' ');
 const FS = `precision highp float;varying vec2 v;uniform sampler2D img,lut;uniform vec2 res;uniform float px;
-uniform float ${FLOATS};uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A,oa;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
+uniform float ${FLOATS};uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A,oa,mirror,kal;uniform vec2 flip;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
 const vec3 W=vec3(.2126,.7152,.0722);
 float L(vec3 c){return dot(c,W);}
 vec3 hue(float h){return clamp(abs(fract(h+vec3(0,2./3.,1./3.))*6.-3.)-1.,0.,1.);}
@@ -80,8 +80,13 @@ vec3 applyExpertColorGrading(
     return color;
 }
 void main(){
- vec2 t0=turn<.5?v:turn<1.5?vec2(v.y,1.-v.x):turn<2.5?1.-v:vec2(1.-v.y,v.x);
- vec2 p=(crop.xy+t0*crop.zw-.5)*vec2(A,1)-vec2(offx,-offy)*.5;
+ vec2 w=v;
+ if(mirror>3.5)w.y=w.y<.5?1.-w.y:w.y;else if(mirror>2.5)w.y=w.y>.5?1.-w.y:w.y;else if(mirror>1.5)w.x=w.x<.5?1.-w.x:w.x;else if(mirror>.5)w.x=w.x>.5?1.-w.x:w.x;
+ if(kal>1.5){vec2 d=(w-.5)*vec2(oa,1);float s=6.2831853/kal,t=abs(mod(atan(d.y,d.x),s)-s*.5);
+  w=vec2(cos(t),sin(t))*length(d)/vec2(oa,1)+.5;w=1.-abs(1.-mod(w,2.));}
+ vec2 t0=turn<.5?w:turn<1.5?vec2(w.y,1.-w.x):turn<2.5?1.-w:vec2(1.-w.y,w.x);
+ vec2 q=crop.xy+t0*crop.zw;q=mix(q,1.-q,flip);
+ vec2 p=(q-.5)*vec2(A,1)-vec2(offx,-offy)*.5;
  float a=-(rotate*.7854+angle),c0=cos(a),s0=sin(a);p=mat2(c0,s0,-s0,c0)*p;
  p/=cos(angle)+max(A,1./A)*abs(sin(angle));p/=1.+scale*.5;p.x/=1.+aspect*.5;float k1=distortion*.3,k2=dist2*.3,rc=(A*A+1.)*.25;
  p*=max(1.+k1*dot(p,p)+k2*dot(p,p)*dot(p,p),.2);if(dfill>0.)p/=max(1.+k1*rc+k2*rc*rc,1.);
@@ -209,6 +214,7 @@ class Engine {
     g.viewport(0, 0, w, h); g.uniform1f(this.u('oa'), w/h);
     const m = homography(edit.quad); g.uniformMatrix3fv(this.u('hom'), false, [0,3,6,1,4,7,2,5,8].map(i => m[i]));
     g.uniform4f(this.u('crop'), c.x, c.y, c.w, c.h); g.uniform1f(this.u('angle'), c.angle*Math.PI/180); g.uniform1f(this.u('turn'), c.turn);
+    g.uniform2f(this.u('flip'), c.fh ? 1 : 0, c.fv ? 1 : 0);
     g.uniform1f(this.u('A'), B.width/B.height); g.uniform1f(this.u('ov'), this.ov ?? -1);
     const each = f => [0,1,2,3].flatMap(i => f(masks[i] || { adj: {}, range: { type: 0, col: [0,0,0] } }));
     const n = (m, ...k) => k.map(x => (m.adj[x] || 0)/100);
@@ -222,6 +228,7 @@ class Engine {
     this.prepare(edit); g.activeTexture(g.TEXTURE1);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 256, 1, 0, g.RGBA, g.UNSIGNED_BYTE, lut);
     FLOATS.forEach(k => g.uniform1f(this.u(k), v(k)));
+    g.uniform1f(this.u('mirror'), a.mirror || 0); g.uniform1f(this.u('kal'), a.kal || 0);
     const P = edit.point;
     g.uniform1f(this.u('pon'), P ? 1 : 0); g.uniform3fv(this.u('pc'), P || [0, 0, 0]);
     g.uniform3fv(this.u('hsl'), [...Array(8)].flatMap((_, i) => [v('h'+i), v('s'+i), v('l'+i)]));

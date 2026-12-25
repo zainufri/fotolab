@@ -102,7 +102,7 @@ function wheel(i, label) {
   paint();
   return el('div', {}, el('b', { textContent: label }), w, slider(`g${i}l`, 'Luminance'));
 }
-const picker = (mode, label) => el('button', { textContent: label, className: pick === mode ? 'on' : '', onclick: () => { pick = pick === mode ? null : mode; document.body.classList.toggle('pick', !!pick); panel(); } });
+const picker = (mode, label) => el('button', { innerHTML: ART.picker + label, className: pick === mode ? 'on' : '', onclick: () => { pick = pick === mode ? null : mode; document.body.classList.toggle('pick', !!pick); panel(); } });
 
 const TABS = {
   Light: () => [sec('Tone', slider('exposure','Exposure',-500,500), ...many([['contrast','Contrast'],['highlights','Highlights'],['shadows','Shadows'],['whites','Whites'],['blacks','Blacks']])), curveUI()],
@@ -138,7 +138,7 @@ view.onpointerdown = e => {
   const r = view.getBoundingClientRect(), x = (e.clientX-r.left)/r.width, y = (e.clientY-r.top)/r.height, a = cur.edit.adj;
   if (pick === 'wb') {
     // sampel dari foto asli: hanya geometri & kalibrasi (urutannya sebelum WB) yang dipertahankan
-    const keep = 'distortion vertical horizontal rotate aspect scale offx offy dist2 dfill cst rh rs gh gs bh bs'.split(' ');
+    const keep = 'distortion vertical horizontal rotate aspect scale offx offy dist2 dfill cst rh rs gh gs bh bs mirror kal'.split(' ');
     draw({ ...newEdit(), crop: cur.edit.crop, heals: cur.edit.heals, quad: cur.edit.quad, adj: { ...DEF, ...Object.fromEntries(keep.map(k => [k, a[k]])) } });
     const [R, G, B] = engine.pixel(x, y, 5);
     if (Math.max(R, G, B) < .05 || Math.min(R, G, B) > .97) toast('Too dark or clipped. Pick a mid-gray area.');
@@ -256,7 +256,6 @@ $('#dlg').onclose = async () => {
 const setBefore = v => { before = v; $('#before').classList.toggle('on', v); render(); };
 $('#before').onclick = () => setBefore(!before);
 addEventListener('keydown', e => { if (e.key === '\\') setBefore(!before); });
-$('#reset').onclick = () => { if (cur) { const { snapshots, history, hi, rating } = cur.edit; commitNow(); cur.edit = { ...newEdit(), snapshots, history, hi: activeAt(cur.edit), rating }; changed(); commitNow('Reset'); panel(); } };
 $('#tLeft').onclick = () => document.body.classList.toggle('noL');
 $('#tRight').onclick = () => document.body.classList.toggle('noR');
 addEventListener('pagehide', flush);
@@ -271,5 +270,7 @@ addEventListener('DOMContentLoaded', async () => {
   } catch (e) { return alert(e.message); }
   strip(); panel(); if (photos.length) open(photos.at(-1));
   navigator.storage?.persist?.();
-  navigator.serviceWorker?.register('sw.js');
+  const sw = navigator.serviceWorker;
+  if (sw?.controller) sw.addEventListener('controllerchange', () => { flush(); location.reload(); }, { once: true }); // versi baru langsung dipakai
+  sw?.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => document.hidden || r.update().catch(() => {})));
 });

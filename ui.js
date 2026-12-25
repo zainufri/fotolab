@@ -147,9 +147,28 @@ function dropdown(sel_) {
 }
 const enhance = () => document.querySelectorAll('select:not([hidden])').forEach(dropdown);
 new MutationObserver(enhance).observe(document.body, { childList: true, subtree: true }); enhance();
-addEventListener('pointerdown', e => { if (pop && !e.target.closest('.pop,.dd')) closePop(); }, true);
+addEventListener('pointerdown', e => { if (pop && !e.target.closest('.pop,.dd,#snapBtn')) closePop(); }, true);
 addEventListener('keydown', e => { if (pop && e.key === 'Escape') { e.preventDefault(); closePop(); } }, true);
 addEventListener('resize', closePop);
+
+/* ---------- Shortcut snapshot di toolbar ---------- */
+$('#snapBtn').onclick = () => {
+  if (pop) return closePop();
+  if (!cur) return;
+  const snaps = cur.edit.snapshots ||= [];
+  const item = (textContent, fn) => el('button', { type: 'button', textContent, onclick: () => { closePop(); fn(); } });
+  pop = el('div', { className: 'pop' },
+    item('+ Save snapshot', () => {
+      commitNow();
+      let n = snaps.length + 1; while (snaps.some(s => s.name === `Snapshot ${n}`)) n++;
+      snaps.push({ name: `Snapshot ${n}`, s: core(cur.edit) }); baseChanged(); leftUI(); toast(`Saved Snapshot ${n}`);
+    }),
+    ...snaps.map(s => item(s.name, () => { commitNow(); restore(s.s); record(cur, 'Snapshot: ' + s.name); toast(`Applied ${s.name}`); })));
+  document.body.append(pop);
+  const r = $('#snapBtn').getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px';
+  pop.style.top = r.bottom + 6 + 'px';
+};
 
 const tip = el('div', { id: 'tip', hidden: true }); document.body.append(tip);
 addEventListener('pointerover', e => {

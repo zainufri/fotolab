@@ -40,7 +40,7 @@ function pointUI() {
     to.style.background = css([((P[0] + (a.phue||0)*.0015) % 1 + 1) % 1, c(P[1]*(1 + (a.psat||0)/100)), c(P[2]*(1 + (a.plum||0)/200))]);
   };
   const h = P ? P[0]*360 : 0;
-  const box = el('div', {}, tiles(tile(ART.drop, 'Pick color', () => setPick('point'), pick === 'point')),
+  const box = el('div', {}, tiles(tile(ART.picker, 'Pick color', () => setPick('point'), pick === 'point')),
     ...(P ? [el('div', { className: 'pair', title: 'Picked color → result' }, from, to),
       tslider('phue', 'Hue', grad(hsl(h-54), hsl(h), hsl(h+54))), tslider('psat', 'Saturation', grad(hsl(h, 0), hsl(h, 100))),
       tslider('plum', 'Luminance', grad('#111', hsl(h), '#fff')), slider('prange', 'Range', 0, 100)] : [note('Pick a color from the photo to adjust only that color.')]));
@@ -56,7 +56,7 @@ function setPick(mode) {
 TABS.Color = () => {
   const a = cur.edit.adj; a.gblend ??= DEF.gblend;
   return [
-    sec('White balance', tiles(tile(ART.drop, 'Pick neutral', () => setPick('wb'), pick === 'wb')),
+    sec('White balance', tiles(tile(ART.picker, 'Pick neutral', () => setPick('wb'), pick === 'wb')),
       tslider('temp', 'Temp', grad('#3b82f6', '#ddd', '#f5b301')), tslider('tint', 'Tint', grad('#22c55e', '#ddd', '#d946ef')),
       tslider('vibrance', 'Vibrance', grad('#777', '#5b8fb0', '#e0559b')), tslider('saturation', 'Saturation', grad('#777', '#f44', '#fc0', '#3c6', '#36f'))),
     sec('Color mixer', el('nav', {}, btn('Color', () => { a.bw = 0; changed(); panel(); }, !a.bw), btn('B&W', () => { a.bw = 100; changed(); panel(); }, !!a.bw)), mixer()),
