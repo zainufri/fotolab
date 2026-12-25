@@ -1,0 +1,67 @@
+// Lensa/fisheye dan pelurus 4 titik (homography)
+GROUPS.Optics += ' dist2 dfill';
+ICON.Upright = ['Upright', 'M7 4h10l4 16H3zM9 4l-2 16M15 4l2 16M5 12h14'];
+
+// matriks 3×3 yang memetakan bounding box -> segi empat sumber (row-major)
+function homography(q) {
+  if (!q) return [1,0,0, 0,1,0, 0,0,1];
+  const xs = q.map(p => p[0]), ys = q.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const M = [[x0,y0],[x1,y0],[x1,y1],[x0,y1]].flatMap(([x, y], i) => { const [u, v] = q[i]; return [[x,y,1,0,0,0,-u*x,-u*y,u], [0,0,0,x,y,1,-v*x,-v*y,v]]; });
+  for (let c = 0; c < 8; c++) { // Gauss-Jordan
+    let r = c; for (let k = c+1; k < 8; k++) if (Math.abs(M[k][c]) > Math.abs(M[r][c])) r = k;
+    [M[c], M[r]] = [M[r], M[c]];
+    if (Math.abs(M[c][c]) < 1e-9) return homography(null);
+    for (let k = 0; k < 8; k++) if (k !== c) { const f = M[k][c]/M[c][c]; for (let j = c; j < 9; j++) M[k][j] -= f*M[c][j]; }
+  }
+  return [...M.map((row, i) => row[8]/row[i]), 1];
+}
+const convex = q => q.every((a, i) => { const b = q[(i+1)%4], c = q[(i+2)%4]; return (b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0]) > 0; });
+
+let placing = true, corner = -1;
+const startQuad = () => [[.2,.2],[.8,.2],[.8,.8],[.2,.8]];
+const geoShown = shown; // saat menaruh titik, koreksi dimatikan agar sudut asli terlihat
+shown = () => { const e = geoShown(); return tab === 'Upright' && placing ? { ...e, quad: null } : before ? { ...e, quad: cur.edit.quad } : e; };
+
+TABS.Upright = () => [sec('4-point upright',
+  note(placing ? 'Drag the 4 points onto the corners of something that should be a rectangle, then tap Apply.' : 'Correction applied. Tap Edit points to adjust.'),
+  row(btn('Edit points', () => { placing = true; render(); panel(); }, placing),
+    btn('Apply', () => { cur.edit.quad ||= startQuad(); placing = false; changed(); panel(); }, !placing),
+    btn('Remove', () => { cur.edit.quad = null; placing = true; changed(); panel(); })))];
+
+const geoOverlay = overlay;
+overlay = screen => {
+  geoOverlay(screen);
+  if (!cur || tab !== 'Upright') return;
+  ov.hidden = false;
+  Object.assign(ov.style, { left: view.offsetLeft+'px', top: view.offsetTop+'px', width: view.offsetWidth+'px', height: view.offsetHeight+'px' });
+  const W = ov.width = view.offsetWidth, H = ov.height = view.offsetHeight;
+  if (!placing) return;
+  const p = (cur.edit.quad || startQuad()).map(s => { const [x, y] = toScr(s); return [x*W, y*H]; });
+  for (const [c, w] of [['#000a', 4], ['#fff', 1.5]]) { og.strokeStyle = c; og.lineWidth = w; og.beginPath(); p.forEach(q => og.lineTo(...q)); og.closePath(); og.stroke(); }
+  p.forEach(([x, y]) => { og.beginPath(); og.arc(x, y, 10, 0, 7); og.fillStyle = '#fff'; og.fill(); og.strokeStyle = '#000'; og.lineWidth = 2; og.stroke(); });
+};
+const geoDown = ov.onpointerdown, geoMove = ov.onpointermove, geoUp = ov.onpointerup;
+ov.onpointerdown = e => {
+  if (tab !== 'Upright') return geoDown(e);
+  if (!placing) return;
+  const v = at(e), b = ov.getBoundingClientRect();
+  cur.edit.quad ||= startQuad();
+  corner = cur.edit.quad.findIndex(s => { const q = toScr(s); return Math.hypot((q[0]-v[0])*b.width, (q[1]-v[1])*b.height) < 30; });
+  ov.setPointerCapture(e.pointerId);
+};
+ov.onpointermove = e => {
+  if (tab !== 'Upright') return geoMove(e);
+  if (corner < 0) return;
+  const q = cur.edit.quad.map(p => [...p]); q[corner] = toSrc(at(e));
+  if (convex(q)) { cur.edit.quad = q; changed(); }
+};
+ov.onpointerup = ov.onpointercancel = e => { if (tab !== 'Upright') return geoUp(e); corner = -1; };
+
+const geoOptics = TABS.Optics;
+TABS.Optics = () => {
+  const a = cur.edit.adj;
+  return [...geoOptics(), sec('Fisheye & lens', note('Distortion above: + fisheye, − defish.'), slider('dist2', 'Edge curve'),
+    row(btn('Fill frame', () => { a.dfill = a.dfill ? 0 : 100; changed(); panel(); }, !!a.dfill)))];
+};
+const geoPanel = panel;
+panel = () => { if (cur) cur.edit.quad ??= null; if (tab !== 'Upright') placing = !cur?.edit.quad; geoPanel(); };

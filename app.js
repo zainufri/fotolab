@@ -29,7 +29,7 @@ function makeLut(c) {
 }
 
 /* ---------- Render, histogram, simpan ---------- */
-let shown = () => before ? { ...newEdit(), crop: cur.edit.crop, adj: { ...DEF, ...Object.fromEntries('distortion vertical horizontal rotate aspect scale offx offy'.split(' ').map(k => [k, cur.edit.adj[k]])) } } : cur.edit;
+let shown = () => before ? { ...newEdit(), crop: cur.edit.crop, adj: { ...DEF, ...Object.fromEntries('distortion vertical horizontal rotate aspect scale offx offy dist2 dfill'.split(' ').map(k => [k, cur.edit.adj[k]])) } } : cur.edit;
 const draw = e => engine.render(e, makeLut(e.curves));
 function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!cur) return; draw(shown()); histogram(); }); }
 const hc = el('canvas', { width: 160, height: 100 }), hx = hc.getContext('2d', { willReadFrequently: true });
@@ -137,9 +137,15 @@ view.onpointerdown = e => {
   if (!pick || !cur) return;
   const r = view.getBoundingClientRect(), x = (e.clientX-r.left)/r.width, y = (e.clientY-r.top)/r.height, a = cur.edit.adj;
   if (pick === 'wb') {
-    draw({ ...cur.edit, masks: [], point: null, curves: newEdit().curves, adj: { ...shown().adj, temp: 0, tint: 0, saturation: 0, vibrance: 0 } });
-    const [R, G, B] = engine.pixel(x, y), t = Math.max(-1, Math.min(1, 4*(B-R)/(B+R || 1)));
-    a.temp = Math.round(t*100); a.tint = Math.round(Math.max(-1, Math.min(1, 5*(1 - R*(1+.25*t)/(G || 1))))*100);
+    // sampel dari foto asli: hanya geometri & kalibrasi (urutannya sebelum WB) yang dipertahankan
+    const keep = 'distortion vertical horizontal rotate aspect scale offx offy dist2 dfill cst rh rs gh gs bh bs'.split(' ');
+    draw({ ...newEdit(), crop: cur.edit.crop, heals: cur.edit.heals, quad: cur.edit.quad, adj: { ...DEF, ...Object.fromEntries(keep.map(k => [k, a[k]])) } });
+    const [R, G, B] = engine.pixel(x, y, 5);
+    if (Math.max(R, G, B) < .05 || Math.min(R, G, B) > .97) toast('Too dark or clipped. Pick a mid-gray area.');
+    else {
+      const clamp = v => Math.round(Math.max(-1, Math.min(1, v))*100), t = 4*(B-R)/(B+R || 1);
+      a.temp = clamp(t); a.tint = clamp(5*(1 - R*(1+.25*t)/(G || 1)));
+    }
   } else {
     a.phue = a.psat = a.plum = 0; draw({ ...cur.edit, point: null, adj: { ...a, bw: 0, vignette: 0, grain: 0 } });
     const [R, G, B] = engine.pixel(x, y), M = Math.max(R,G,B), d = M - Math.min(R,G,B);
@@ -237,7 +243,7 @@ $('#dlg').onclose = async () => {
   const files = [], failed = [], used = new Set();
   for (const [i, p] of list.entries()) {
     toast(`Preparing ${i+1} of ${list.length}`);
-    const base = p.name.replace(/\.\w+$/, '') + '-edit';
+    const base = await exportName(p, i);
     let name = base, n = 2; while (used.has(name)) name = `${base}-${n++}`; used.add(name);
     try { files.push(await renderFile(p, type, q, long, name)); } catch (e) { failed.push(`${p.name}: ${e.message}`); }
   }
@@ -250,7 +256,7 @@ $('#dlg').onclose = async () => {
 const setBefore = v => { before = v; $('#before').classList.toggle('on', v); render(); };
 $('#before').onclick = () => setBefore(!before);
 addEventListener('keydown', e => { if (e.key === '\\') setBefore(!before); });
-$('#reset').onclick = () => { if (cur) { const { snapshots, history, rating } = cur.edit; cur.edit = { ...newEdit(), snapshots, history, rating }; changed(); panel(); } };
+$('#reset').onclick = () => { if (cur) { const { snapshots, history, hi, rating } = cur.edit; commitNow(); cur.edit = { ...newEdit(), snapshots, history, hi: activeAt(cur.edit), rating }; changed(); commitNow('Reset'); panel(); } };
 $('#tLeft').onclick = () => document.body.classList.toggle('noL');
 $('#tRight').onclick = () => document.body.classList.toggle('noR');
 addEventListener('pagehide', flush);

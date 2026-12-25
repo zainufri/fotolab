@@ -61,9 +61,11 @@ function toSrc(v) { // cermin dari geometri di shader
   let x = (c.x + t[0]*c.w - .5)*A - n('offx')*.5, y = c.y + t[1]*c.h - .5 + n('offy')*.5;
   const a = -(n('rotate')*.7854 + ang), C = Math.cos(a), S = Math.sin(a); [x, y] = [C*x - S*y, S*x + C*y];
   const z = (Math.cos(ang) + Math.max(A, 1/A)*Math.abs(Math.sin(ang))) * (1 + n('scale')*.5); x /= z * (1 + n('aspect')*.5); y /= z;
-  const d = 1 + n('distortion')*.3*(x*x + y*y); x *= d; y *= d;
-  const w = 1 + n('vertical')*.5*y + n('horizontal')*.5*x/A;
-  return [x/w/A + .5, y/w + .5];
+  const k1 = n('distortion')*.3, k2 = n('dist2')*.3, r2 = x*x + y*y, rc = (A*A + 1)/4;
+  const d = Math.max(1 + k1*r2 + k2*r2*r2, .2) / (n('dfill') > 0 ? Math.max(1 + k1*rc + k2*rc*rc, 1) : 1); x *= d; y *= d;
+  const w = Math.max(1 + n('vertical')*.5*y + n('horizontal')*.5*x/A, .15);
+  const X = x/w/A + .5, Y = y/w + .5, m = homography(e.quad), hz = Math.max(m[6]*X + m[7]*Y + m[8], 1e-4);
+  return [(m[0]*X + m[1]*Y + m[2])/z, (m[3]*X + m[4]*Y + m[5])/z];
 }
 let path = null, start = null, orig = null;
 function overlay(screen) {

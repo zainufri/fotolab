@@ -11,20 +11,43 @@ const extract = (e, groups) => groups.reduce((o, g) => {
   else for (const k of GROUPS[g].split(' ')) o.adj[k] = e.adj[k] ?? DEF[k] ?? 0;
   return o;
 }, { adj: {}, other: {} });
-const core = e => { const { history, snapshots, ...s } = e; return structuredClone(s); };
+const core = e => { const { history, snapshots, hi, ...s } = e; return structuredClone(s); };
+const MAX_HISTORY = 40;
+const NAMES = { temp: 'Temp', tint: 'Tint', exposure: 'Exposure', sharp: 'Sharpening', nrl: 'Noise', nrc: 'Color noise', vmid: 'Vignette', vround: 'Vignette', vfeather: 'Vignette', gsize: 'Grain', grough: 'Grain', ca: 'Aberration', lutamt: 'LUT' };
+const PARTS = { masks: 'Mask', heals: 'Heal', crop: 'Crop', curves: 'Curve', point: 'Point color', quad: 'Upright', lutId: 'LUT' };
+function labelOf(a, b) {
+  const n = Object.keys(PARTS).filter(k => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)).map(k => PARTS[k]);
+  for (const k in b.adj) if (b.adj[k] !== (a.adj[k] ?? DEF[k] ?? 0)) n.push(NAMES[k] || k[0].toUpperCase() + k.slice(1));
+  return [...new Set(n)].slice(0, 2).join(', ') || 'Edit';
+}
+const activeAt = e => Math.min(e.hi ?? e.history.length - 1, e.history.length - 1);
 function record(p, label) {
-  const h = p.edit.history, last = h.at(-1)?.s, s = core(p.edit);
+  const e = p.edit, h = e.history, i = activeAt(e), last = h[i]?.s, s = core(e);
   if (JSON.stringify(last) === JSON.stringify(s)) return;
-  label ||= Object.keys(s.adj).filter(k => s.adj[k] !== last?.adj[k]).slice(0, 3).join(', ') || 'edit';
-  h.push({ t: Date.now(), label, s }); if (h.length > 40) h.shift();
-  DB.put('photos', p); leftUI();
+  h.splice(i + 1); // edit dari checkpoint lama membuang "masa depan"
+  h.push({ t: Date.now(), label: label || (last ? labelOf(last, s) : 'Original'), s });
+  if (h.length > MAX_HISTORY) h.splice(1, 1); // index 0 (Original) dipertahankan
+  e.hi = h.length - 1;
+  DB.put('photos', p); if (p === cur) leftUI();
 }
 const applyTo = async (p, clip, label) => { Object.assign(p.edit.adj, clip.adj); Object.assign(p.edit, structuredClone(clip.other)); record(p, label); await DB.put('photos', p); };
 let ht, clip = null, albums = [], presets = [], album = null, sel = new Set(), selecting = false, autoBtn = false, caps = false;
 const filter = { flag: '', star: 0, color: '' };
 const baseChanged = changed;
-changed = () => { baseChanged(); clearTimeout(ht); const p = cur; ht = setTimeout(() => record(p), 900); };
-const restore = s => { Object.assign(cur.edit, structuredClone(s)); baseChanged(); panel(); };
+let waiting = null, held = false;
+function commitNow(label) { clearTimeout(ht); const p = waiting; waiting = null; if (p) record(p, label); }
+const later = () => { clearTimeout(ht); ht = setTimeout(() => held ? later() : commitNow(), 700); };
+changed = () => { baseChanged(); if (waiting && waiting !== cur) commitNow(); waiting = cur; later(); };
+addEventListener('pointerdown', () => held = true, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { held = false; if (waiting) setTimeout(commitNow); }, true);
+const restore = s => { Object.assign(cur.edit, { point: null, crop: null, quad: null, lutId: null }, structuredClone(s)); baseChanged(); panel(); };
+function jump(i) {
+  if (!cur) return;
+  commitNow();
+  const h = cur.edit.history; if (!h[i]) return;
+  cur.edit.hi = i; restore(h[i].s); flush();
+}
+const step = d => { commitNow(); if (cur) jump(activeAt(cur.edit) + d); };
 
 function choose(title) {
   return new Promise(ok => {
@@ -109,9 +132,15 @@ function leftUI() {
       btn('+ Album', async () => { const name = await ask('Album name', ''); if (!name) return; const a = { id: uid(), name }; await DB.put('albums', a); albums.push(a); leftUI(); })),
     sec('Preset', ...presets.map(p => row(btn(p.name, async () => { if (cur) { await applyTo(cur, p.data, 'Preset '+p.name); render(); panel(); } }), btn('⤓', () => exportPreset(p)), del('presets', presets, p))),
       row(btn('Save', async () => { const g = cur && await choose('Save preset'), name = g && await ask('Preset name', ''); if (name) addPreset({ name, data: extract(cur.edit, g) }); }), btn('Import', () => file.click())), file),
-    sec('Snapshot', ...snaps.map((s, i) => row(btn(s.name, () => restore(s.s)), btn('×', () => { snaps.splice(i, 1); baseChanged(); leftUI(); }))),
+    sec('Snapshot', ...snaps.map((s, i) => row(btn(s.name, () => { commitNow(); restore(s.s); record(cur, 'Snapshot: ' + s.name); }), btn('×', () => { snaps.splice(i, 1); baseChanged(); leftUI(); }))),
       btn('+ Snapshot', async () => { const name = cur && await ask('Snapshot name', ''); if (name) { snaps.push({ name, s: core(cur.edit) }); baseChanged(); leftUI(); } })),
-    sec('History', ...[...cur?.edit.history || []].reverse().map(h => btn(`${new Date(h.t).toLocaleTimeString()} · ${h.label}`, () => restore(h.s)))));
+    sec('History', ...(cur?.edit.history || []).map((h, i) => {
+      const now = activeAt(cur.edit), b = btn(`${h.label} · ${new Date(h.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, () => jump(i), i === now);
+      if (i > now) b.classList.add('future');
+      return b;
+    }).reverse()));
+  const u = $('#undo'), r = $('#redo');
+  if (u && cur) { u.disabled = activeAt(cur.edit) <= 0; r.disabled = activeAt(cur.edit) >= cur.edit.history.length - 1; }
 }
 const basePanel = panel;
 panel = () => { basePanel(); leftUI(); render(); };

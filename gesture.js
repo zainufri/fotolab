@@ -1,7 +1,7 @@
 // Zoom/geser ala native, undo/redo, shortcut, swipe, drag & drop
 const stage = $('main');
 let zx = 0, zy = 0, space = false; window.ZOOM = 1;
-const tooling = () => ['Mask', 'Heal', 'Crop'].includes(tab);
+const tooling = () => ['Mask', 'Heal', 'Crop', 'Upright'].includes(tab);
 function place() {
   const mx = Math.max(0, (view.offsetWidth*ZOOM - stage.clientWidth)/2), my = Math.max(0, (view.offsetHeight*ZOOM - stage.clientHeight)/2);
   zx = Math.min(mx, Math.max(-mx, zx)); zy = Math.min(my, Math.max(-my, zy));
@@ -33,7 +33,7 @@ function cancelTool() { // jari kedua: batalkan sapuan/tekan lama yang terlanjur
   drag = null; path = null; overlay(); if (cur) render();
 }
 stage.addEventListener('pointerdown', e => {
-  if (!cur || e.target.closest('#zoom,#cull')) return;
+  if (!cur || e.target.closest('#zoom,#cull,#wipe')) return;
   pts.set(e.pointerId, [e.clientX, e.clientY]);
   if (pts.size === 2) { multi = true; pan = null; cancelTool(); pinch = two(); return stop(e); }
   multi = false; tap = { x: e.clientX, y: e.clientY, t: e.timeStamp };
@@ -68,22 +68,6 @@ function go(d) { const list = visible(), p = list[list.indexOf(cur) + d]; if (p)
 const zoomOpen = open;
 open = p => { if (p !== cur) { zx = zy = 0; ZOOM = 1; } return zoomOpen(p).then(place); };
 new ResizeObserver(() => { if (cur) place(); }).observe(stage);
-
-/* ---------- Undo / redo ---------- */
-const stacks = new Map(); let undoT = 0;
-function commit() {
-  clearTimeout(undoT); undoT = 0; if (!cur) return;
-  const s = JSON.stringify(core(cur.edit)), h = stacks.get(cur.id) || stacks.set(cur.id, { list: [], i: -1 }).get(cur.id);
-  if (h.list[h.i] !== s) { h.list.splice(h.i + 1, Infinity, s); if (h.list.length > 60) h.list.shift(); h.i = h.list.length - 1; }
-  $('#undo').disabled = h.i <= 0; $('#redo').disabled = h.i >= h.list.length - 1;
-}
-function step(d) {
-  if (undoT) commit();
-  const h = cur && stacks.get(cur.id); if (!h?.list[h.i + d]) return;
-  h.i += d; restore(JSON.parse(h.list[h.i])); commit();
-}
-const undoRender = render;
-render = () => { undoRender(); clearTimeout(undoT); undoT = setTimeout(commit, 400); };
 
 /* ---------- Keyboard ---------- */
 addEventListener('keydown', e => {

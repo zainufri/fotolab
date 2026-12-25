@@ -149,7 +149,7 @@ TABS.Effects = () => {
   range.oninput = () => set(range.value, range); num.oninput = () => set(num.value, num);
   const mono = el('input', { type: 'checkbox', checked: !a.gcolor, onchange: () => { a.gcolor = mono.checked ? 0 : 100; changed(); } });
   const dist = (n, v, pts) => tile(dots(pts), n, () => { a.gunif = v; changed(); panel(); }, !!a.gunif === !!v);
-  return [sec('Effects', ...many([['texture','Texture'],['clarity','Clarity'],['dehaze','Dehaze'],['vignette','Vignette']])),
+  return [sec('Effects', ...many([['texture','Texture'],['clarity','Clarity'],['dehaze','Dehaze']])),
     sec('Grain', el('div', { className: 'sl' }, el('span', { textContent: 'Amount (%)' }), num, range), slider('gsize', 'Size', 0, 100), slider('grough', 'Roughness', 0, 100),
       el('p', { className: 'note', textContent: 'Distribution' }),
       tiles(dist('Gaussian', 0, [[20,15,3],[15,12,2],[25,17,2],[18,20,1.5],[24,9,1.5],[9,18,1],[31,13,1]]), dist('Uniform', 100, [[7,8,2],[20,8,2],[33,8,2],[7,22,2],[20,22,2],[33,22,2]])),

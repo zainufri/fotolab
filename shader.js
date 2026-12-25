@@ -1,8 +1,8 @@
 // Engine WebGL: satu fragment shader, non-destructive.
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}`;
-const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange'.split(' ');
+const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill vhi vx vy vmode gthresh gspread lutamt lsize'.split(' ');
 const FS = `precision highp float;varying vec2 v;uniform sampler2D img,lut;uniform vec2 res;uniform float px;
-uniform float ${FLOATS};uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
+uniform float ${FLOATS};uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A,oa;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
 const vec3 W=vec3(.2126,.7152,.0722);
 float L(vec3 c){return dot(c,W);}
 vec3 hue(float h){return clamp(abs(fract(h+vec3(0,2./3.,1./3.))*6.-3.)-1.,0.,1.);}
@@ -12,6 +12,12 @@ vec3 rgb(vec3 h){return h.z*mix(vec3(1),hue(h.x),h.y);}
 vec3 S(vec2 u){return texture2D(img,u).rgb;}
 vec3 blur(vec2 u,float r){vec2 d=r*px/res;vec3 s=S(u)*4.;
  for(int i=0;i<8;i++){float a=float(i)*.7854;s+=S(u+vec2(cos(a),sin(a))*d*(mod(float(i),2.)<.5?1.:.6));}return s/12.;}
+// ambil highlight dulu, baru diburamkan (spiral)
+vec3 glow(vec2 u){vec2 d=(4.+gspread*60.)*px/res;float e=pow(2.,exposure/2.2);vec3 s=vec3(0);
+ for(int i=0;i<32;i++){float a=float(i)*2.39996,r=sqrt((float(i)+.5)/32.);s+=max(S(u+vec2(cos(a),sin(a))*d*r)*e-gthresh,0.);}return s/32.;}
+vec3 slice(vec3 c,float b){return texture2D(cube,(vec2(mod(b,lgrid.x),floor((b+.5)/lgrid.x))*lsize+c.rg*(lsize-1.)+.5)/(lgrid*lsize)).rgb;}
+vec3 film(vec3 c){vec3 q=clamp((c-dmin)/(dmax-dmin),0.,1.);float b=q.b*(lsize-1.),f=floor(b);
+ return mix(slice(q,f),slice(q,min(f+1.,lsize-1.)),b-f);}
 float hw(float h,float c){float d=abs(h-c);return max(0.,1.-min(d,360.-d)/45.);}
 float hash12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 // nilai terpusat di 0: uniform, atau Gaussian (Box-Muller) dengan simpangan setara
@@ -32,18 +38,20 @@ void main(){
  vec2 t0=turn<.5?v:turn<1.5?vec2(v.y,1.-v.x):turn<2.5?1.-v:vec2(1.-v.y,v.x);
  vec2 p=(crop.xy+t0*crop.zw-.5)*vec2(A,1)-vec2(offx,-offy)*.5;
  float a=-(rotate*.7854+angle),c0=cos(a),s0=sin(a);p=mat2(c0,s0,-s0,c0)*p;
- p/=cos(angle)+max(A,1./A)*abs(sin(angle));p/=1.+scale*.5;p.x/=1.+aspect*.5;p*=1.+distortion*.3*dot(p,p);
- p/=1.+vertical*.5*p.y+horizontal*.5*p.x/A;
- vec2 u=p/vec2(A,1)+.5;
+ p/=cos(angle)+max(A,1./A)*abs(sin(angle));p/=1.+scale*.5;p.x/=1.+aspect*.5;float k1=distortion*.3,k2=dist2*.3,rc=(A*A+1.)*.25;
+ p*=max(1.+k1*dot(p,p)+k2*dot(p,p)*dot(p,p),.2);if(dfill>0.)p/=max(1.+k1*rc+k2*rc*rc,1.);
+ p/=max(1.+vertical*.5*p.y+horizontal*.5*p.x/A,.15);
+ vec3 hq=hom*vec3(p/vec2(A,1)+.5,1.);vec2 u=hq.xy/max(hq.z,.0001);
  if(u.x<0.||u.y<0.||u.x>1.||u.y>1.){gl_FragColor=vec4(0,0,0,1);return;}
  vec3 o=S(u),c=o;
  // noise reduction
  if(nrl>0.){vec3 s=vec3(0);float t=0.;for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){vec3 n=S(u+vec2(x,y)*px/res);float w=exp(-abs(L(n)-L(o))/(.02+nrl*.1));s+=n*w;t+=w;}c=mix(c,s/t,nrl);}
  if(nrc>0.){vec3 b=blur(u,6.);c=mix(c,L(c)+b-L(b),nrc);}
+ if(ca!=0.){vec2 d=(u-.5)*ca*.01;c.r+=S(u+d).r-o.r;c.b+=S(u-d).b-o.b;}
  // detail
  if(sharp>0.){vec3 b=blur(u,.5+srad*2.5);float d=L(o)-L(b);d=clamp(d,-.08-sdetail*.3,.08+sdetail*.3);c+=d*sharp*2.*mix(1.,smoothstep(0.,.12,abs(d)),smask);}
- if(texture!=0.)c+=(L(o)-L(blur(u,4.)))*texture;
- if(clarity!=0.)c+=(L(o)-L(blur(u,24.)))*clarity*(1.-abs(L(o)*2.-1.)*.5);
+ if(texture!=0.)c+=(o-blur(u,1.5))*texture*1.5;
+ if(clarity!=0.)c+=(o-blur(u,12.))*clarity*(1.-abs(L(o)-.5)*2.);
  if(defringe>0.){vec3 h=toHsv(c);float e=abs(L(o)-L(blur(u,3.)));if(h.x>.7&&h.x<.92)c=mix(c,vec3(L(c)),defringe*smoothstep(.01,.08,e));}
  // calibration (netral tetap netral)
  mat3 M=mat3(mix(vec3(.333),hue(rh*.08),1.+rs*.3),mix(vec3(.333),hue(.3333+gh*.08),1.+gs*.3),mix(vec3(.333),hue(.6667+bh*.08),1.+bs*.3));
@@ -52,7 +60,8 @@ void main(){
  // white balance, tone
  c*=vec3(1.+temp*.25,1.-tint*.2,1.-temp*.25);
  c*=pow(2.,exposure/2.2);
- if(dehaze!=0.){float h=dehaze*.15;c=(c-h)/(1.-h);c=mix(vec3(L(c)),c,1.+dehaze*.2);}
+ if(dehaze>0.){float k=dehaze*.45;c=(c-k*.35)/max(1.-k*.35,.2);c=mix(vec3(L(c)),c,1.+dehaze*.25);}
+ else if(dehaze<0.)c=mix(c,vec3(.86,.89,.92),-dehaze*.65);
  c=(c-.5)*(1.+contrast*.6)+.5;
  vec4 mm=texture2D(msk,u);
  for(int i=0;i<4;i++){float w=i==0?mm.r:i==1?mm.g:i==2?mm.b:mm.a,Y=L(o);
@@ -85,7 +94,16 @@ void main(){
  l=clamp(L(c),0.,1.);float sw=1.-smoothstep(0.,.55,l),hl=smoothstep(.45,1.,l);
  vec4 gw=vec4(sw,max(0.,1.-sw-hl),hl,1);
  for(int i=0;i<4;i++){vec3 q=hue(grade[i].x);float w=i==0?gw.x:i==1?gw.y:i==2?gw.z:gw.w;c+=((q-L(q))*grade[i].y*.3+grade[i].z*.2)*w;}
- c*=1.+vignette*smoothstep(.25,.75,length(v-.5));
+ if(lutamt>0.)c=mix(c,film(clamp(c,0.,1.)),lutamt);
+ if(bloom>0.||halation>0.){vec3 g=glow(u);
+  c=1.-(1.-clamp(c,0.,1.))*(1.-clamp(g*bloom*3.,0.,1.));c+=L(g)*vec3(1.,.22,.08)*halation*5.;}
+ if(vignette!=0.){
+  vec2 q=(v-.5-vec2(vx,vy)*.5)*2.;q.x*=mix(1.,oa,clamp(vround,0.,1.));
+  float n=mix(4.,2.,clamp((vround+1.)*.5,0.,1.)),d=pow(pow(abs(q.x),n)+pow(abs(q.y),n),1./n),e0=vmid*.85;
+  c=clamp(c,0.,1.);float k=smoothstep(e0,e0+max(vfeather*1.15,.02),d)*vignette*(1.-smoothstep(.55,1.,L(c))*vhi);
+  if(vmode>1.5)c=mix(c,vec3(step(0.,vignette)),abs(k)*.85);
+  else if(vmode>.5)c*=max(1.+k*(vignette<0.?1.:.8),0.);
+  else c*=pow(2.,k*1.8);}
  c=applyFilmGrain(clamp(c,0.,1.),v,res/px,grain,gsize,grough);
  gl_FragColor=vec4(clamp(c,0.,1.),1);
 }`;
@@ -108,13 +126,13 @@ class Engine {
     g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), g.STATIC_DRAW);
     g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
     this.u = n => g.getUniformLocation(pr, n);
-    this.tex = [0, 1, 2].map(i => {
+    this.tex = [0, 1, 2, 3].map(i => {
       g.activeTexture(g.TEXTURE0 + i); const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t);
       for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE);
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
       return t;
     });
-    g.uniform1i(this.u('img'), 0); g.uniform1i(this.u('lut'), 1); g.uniform1i(this.u('msk'), 2);
+    g.uniform1i(this.u('img'), 0); g.uniform1i(this.u('lut'), 1); g.uniform1i(this.u('msk'), 2); g.uniform1i(this.u('cube'), 3);
   }
   get max() { return this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE); }
   setImage(src, w, h) {
@@ -145,7 +163,8 @@ class Engine {
     let w = Math.max(1, Math.round(B.width*c.w)), h = Math.max(1, Math.round(B.height*c.h));
     if (c.turn & 1) [w, h] = [h, w];
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
-    g.viewport(0, 0, w, h);
+    g.viewport(0, 0, w, h); g.uniform1f(this.u('oa'), w/h);
+    const m = homography(edit.quad); g.uniformMatrix3fv(this.u('hom'), false, [0,3,6,1,4,7,2,5,8].map(i => m[i]));
     g.uniform4f(this.u('crop'), c.x, c.y, c.w, c.h); g.uniform1f(this.u('angle'), c.angle*Math.PI/180); g.uniform1f(this.u('turn'), c.turn);
     g.uniform1f(this.u('A'), B.width/B.height); g.uniform1f(this.u('ov'), this.ov ?? -1);
     const each = f => [0,1,2,3].flatMap(i => f(masks[i] || { adj: {}, range: { type: 0, col: [0,0,0] } }));
@@ -165,13 +184,18 @@ class Engine {
     g.uniform3fv(this.u('hsl'), [...Array(8)].flatMap((_, i) => [v('h'+i), v('s'+i), v('l'+i)]));
     g.uniform1fv(this.u('bwm'), [...Array(8)].map((_, i) => v('bw'+i)));
     g.uniform3fv(this.u('grade'), [0,1,2,3].flatMap(i => [(a[`g${i}h`] || 0) / 360, v(`g${i}s`), v(`g${i}l`)]));
+    const T3 = LUTS.get(edit.lutId); // lutamt dimatikan bila LUT tidak ada
+    if (T3) {
+      if (this.lk !== T3.id) { this.upload(3, T3.cols*T3.n, T3.rows*T3.n, 0, g.RGBA, g.UNSIGNED_BYTE, T3.data); this.lk = T3.id; }
+      g.uniform1f(this.u('lsize'), T3.n); g.uniform2f(this.u('lgrid'), T3.cols, T3.rows); g.uniform3fv(this.u('dmin'), T3.min); g.uniform3fv(this.u('dmax'), T3.max);
+    } else g.uniform1f(this.u('lutamt'), 0);
     const B = this.base; g.uniform2f(this.u('res'), B.width, B.height); g.uniform1f(this.u('px'), Math.max(B.width, B.height) / 2048);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
   }
-  pixel(x, y) { // x,y 0..1 dari kiri atas
-    const g = this.gl, o = new Uint8Array(4);
-    g.readPixels(Math.floor(x * (this.cv.width - 1)), Math.floor((1 - y) * (this.cv.height - 1)), 1, 1, g.RGBA, g.UNSIGNED_BYTE, o);
-    return [o[0] / 255, o[1] / 255, o[2] / 255];
+  pixel(x, y, n = 1) { // x,y 0..1 dari kiri atas; rata-rata n×n piksel
+    const g = this.gl, W = this.cv.width, H = this.cv.height, o = new Uint8Array(n*n*4), at = (v, max) => Math.min(Math.max(0, max - n), Math.max(0, Math.floor(v*(max - 1)) - (n >> 1)));
+    g.readPixels(at(x, W), at(1 - y, H), n, n, g.RGBA, g.UNSIGNED_BYTE, o);
+    return [0, 1, 2].map(k => o.reduce((s, v, i) => i % 4 === k ? s + v : s, 0) / (n*n*255));
   }
   destroy() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
