@@ -1,5 +1,5 @@
 // Tab Retouch: heal frequency separation, haluskan kulit, gigi, mata, kemerahan, dodge & burn
-const RT = [['heal','Heal',ART.heal],['clone','Clone',ART.clone],['smooth','Smooth',ico('M3 12c3-4 6-4 9 0s6 4 9 0')],['teeth','Teeth',ico('M7 4c-4 0-4 6-2 9 1 3 1 7 3 7s2-6 4-6 2 6 4 6 2-4 3-7c2-3 2-9-2-9-2 0-3 1-5 1S9 4 7 4z')],
+const RT = [['push','Warp',ico('M3 17c6 0 6-10 14-10M13 3l5 4-5 4')],['slim','Slim',ico('M3 12h6M6 8l4 4-4 4M21 12h-6M18 8l-4 4 4 4')],['bloat','Enlarge',ico('M10 12H3M6 8l-4 4 4 4M14 12h7M18 8l4 4-4 4')],['heal','Heal',ART.heal],['clone','Clone',ART.clone],['smooth','Smooth',ico('M3 12c3-4 6-4 9 0s6 4 9 0')],['teeth','Teeth',ico('M7 4c-4 0-4 6-2 9 1 3 1 7 3 7s2-6 4-6 2 6 4 6 2-4 3-7c2-3 2-9-2-9-2 0-3 1-5 1S9 4 7 4z')],
   ['eyes','Eyes',ico('M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6')],['red','Redness',ico('M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z')],['dodge','Dodge',ico('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3')],['burn','Burn',ico('M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z')]];
 T.mode = 'heal'; T.amt = 60; T.hsize = 8; // jari-jari = hsize/500 dari sisi panjang
 const needsSource = () => T.mode === 'clone';
@@ -28,7 +28,7 @@ function retouchStroke(c, s) {
   const fine = Math.max(1, Math.round(L*.002)), wide = Math.max(3, Math.round(L*.008));
   const br = Math.ceil(s.r*L), hr = Math.max(wide, br), R = s.mode === 'heal2' ? br*3 : br + wide*2, xs = s.pts.map(p => p[0]*W), ys = s.pts.map(p => p[1]*H);
   const x = Math.floor(Math.min(...xs) - R), y = Math.floor(Math.min(...ys) - R), w = Math.ceil(Math.max(...xs) + R) - x, h = Math.ceil(Math.max(...ys) + R) - y, n = w*h;
-  const m = el('canvas', { width: w, height: h }), mg = m.getContext('2d'); dabs(mg, s.pts, s.r, W, H, x, y);
+  const m = el('canvas', { width: w, height: h }), mg = m.getContext('2d'); dabs(mg, s.pts, s.r, W, H, x, y, s.soft);
   const a = mg.getImageData(0, 0, w, h).data, img = g.getImageData(x, y, w, h), o = img.data, amt = (s.amt ?? 60)/100;
   const inside = new Float32Array(n).map((_, i) => o[i*4+3] ? 1 : 0);
   if (s.mode === 'heal2') { // terang-warna dari sekitar tujuan + tekstur dari sumber
@@ -98,8 +98,8 @@ ov.onpointerdown = e => {
 };
 ov.onpointerup = ov.onpointercancel = e => {
   if (tab !== 'Heal') return xUp(e);
-  if (path && !(T.lasso && path.length < 3)) {
-    const s = { r: T.lasso ? 0 : T.hsize/500, pts: path };
+  if (path && !(T.lasso && !WARP[T.mode] && path.length < 3)) {
+    const s = { r: T.lasso && !WARP[T.mode] ? 0 : T.hsize/500, alpha: WARP[T.mode] ? 100 : T.halpha, soft: T.hsoft, pts: path };
     if (T.mode === 'clone') Object.assign(s, { heal: false, dx: T.offset[0], dy: T.offset[1] });
     else if (T.mode === 'heal') s.mode = 'fill';
     else Object.assign(s, { mode: T.mode, amt: T.amt });
@@ -122,10 +122,11 @@ TABS.Heal = () => {
   const act = (fn) => () => { fn(); changed(); panel(); };
   const names = el('div', { className: 'tools' }, ...RT.map(([k, n, art]) => { const b = btn('', () => { T.mode = k; T.picking = false; if (k !== 'clone') T.source = null; panel(); }, T.mode === k); b.innerHTML = art + `<span>${n}</span>`; return b; }));
   return [sec('Tool', names,
-      note({ heal: 'Removes blemishes and small objects.', clone: T.source ? 'Copies from the source you picked.' : 'First pick where to copy from.', smooth: 'Evens skin tone, keeps pores.', teeth: 'Whitens teeth.', eyes: 'Brightens eyes.', red: 'Calms redness.', dodge: 'Lightens.', burn: 'Darkens.' }[T.mode]),
+      note({ ...WARP, heal: 'Removes blemishes and small objects.', clone: T.source ? 'Copies from the source you picked.' : 'First pick where to copy from.', smooth: 'Evens skin tone, keeps pores.', teeth: 'Whitens teeth.', eyes: 'Brightens eyes.', red: 'Calms redness.', dodge: 'Lightens.', burn: 'Darkens.' }[T.mode]),
       ...(src ? [btn(T.source ? 'Change source' : 'Pick source', () => { T.picking = true; panel(); }, T.picking)] : [])),
-    sec('Apply with', el('div', { className: 'how' }, how(false, 'Brush', !T.lasso), how(true, 'Lasso', T.lasso)),
-      ...(T.lasso ? [note('Circle an area. The ends close when you lift.')] : [mini(T, 'hsize', 'Brush size', 1, 60, showBrush)]),
+    sec('Apply with', ...(WARP[T.mode] ? [] : [el('div', { className: 'how' }, how(false, 'Brush', !T.lasso), how(true, 'Lasso', T.lasso))]),
+      ...(T.lasso && !WARP[T.mode] ? [note('Circle an area. The ends close when you lift.')] : [mini(T, 'hsize', 'Brush size', 1, 60, showBrush), mini(T, 'hsoft', 'Softness', 0, 100, showBrush)]),
+      ...(WARP[T.mode] ? [] : [mini(T, 'halpha', 'Opacity', 1, 100, T.lasso ? () => {} : showBrush)]),
       ...(src || T.mode === 'heal' ? [] : [mini(T, 'amt', 'Strength', 5, 100, () => {})])),
     el('div', { className: 'acts' }, btn('Undo', act(() => cur.edit.heals.pop())), btn('Clear all', act(() => cur.edit.heals = []))),
     sec('Whole photo', el('div', { className: 'sl' }, el('span', { textContent: 'Auto smooth skin' }), out, inp))];
@@ -140,16 +141,17 @@ function brushPx(v) { // diameter kuas dalam piksel overlay di titik layar v
 function paintBrush(pts) {
   const p = pts.map(q => [q[0]*ov.width, q[1]*ov.height]), d = brushPx(pts.at(-1));
   og.save(); og.lineCap = og.lineJoin = 'round';
-  if (T.lasso) {
+  if (T.lasso && !WARP[T.mode]) {
     og.beginPath(); p.forEach(q => og.lineTo(...q)); og.closePath();
     og.fillStyle = '#ff3b5c59'; og.fill();
     for (const [c, w, dash] of [['#000a', 3.5, []], ['#fff', 1.5, [6, 5]]]) { og.strokeStyle = c; og.lineWidth = w; og.setLineDash(dash); og.stroke(); }
     og.restore(); return;
   }
-  og.strokeStyle = '#ff3b5c'; og.globalAlpha = .45; og.lineWidth = d;
+  og.strokeStyle = '#ff3b5c'; og.globalAlpha = .15 + .3*T.halpha/100; og.lineWidth = d;
   og.beginPath(); og.moveTo(...p[0]); p.forEach(q => og.lineTo(q[0] + .01, q[1])); og.stroke();
   og.globalAlpha = 1; og.strokeStyle = '#fff'; og.lineWidth = 1.5; // lingkaran ujung kuas
-  og.beginPath(); og.arc(...p.at(-1), d/2, 0, 7); og.stroke(); og.restore();
+  og.beginPath(); og.arc(...p.at(-1), d/2, 0, 7); og.stroke();
+  og.setLineDash([4, 4]); og.beginPath(); og.arc(...p.at(-1), d/2 * (1 - T.hsoft/100), 0, 7); og.stroke(); og.restore(); // batas bagian penuh
 }
 const brushOverlay = overlay;
 overlay = screen => {

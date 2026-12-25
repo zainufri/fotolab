@@ -1,5 +1,5 @@
 // Lensa/fisheye dan pelurus 4 titik (homography)
-GROUPS.Optics += ' dist2 dfill';
+GROUPS.Optics += ' dist2 dfill fisheye';
 
 // matriks 3×3 yang memetakan bounding box -> segi empat sumber (row-major)
 function homography(q) {
@@ -65,7 +65,7 @@ const geoOptics = TABS.Optics;
 TABS.Optics = () => {
   const a = cur.edit.adj;
   if (editPts) return [perspective()];
-  return [perspective(), ...geoOptics(), sec('Fisheye & lens', note('Distortion above: + fisheye, − defish.'), slider('dist2', 'Edge curve'),
+  return [perspective(), ...geoOptics(), sec('Fisheye & lens', slider('fisheye', 'Fisheye', 0, 100), note('Fine-tune with Distortion above: + bulge, − defish.'), slider('dist2', 'Edge curve'),
     row(btn('Fill frame', () => { a.dfill = a.dfill ? 0 : 100; changed(); panel(); }, !!a.dfill)))];
 };
 const geoPanel = panel;

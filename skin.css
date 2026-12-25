@@ -175,3 +175,41 @@ body.nostrip:not(.gal) footer{display:none}
 #panel .tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0}
 #panel .tools button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;min-width:0;border-radius:10px;font-size:11px}
 #panel .tools .art{width:24px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+
+/* Scrollbar panel disembunyikan (di iPad menutupi angka); tetap bisa digeser */
+#right,#side #right,#left{scrollbar-width:none}
+#right::-webkit-scrollbar,#left::-webkit-scrollbar{display:none}
+#side #right{padding:0 6px}
+/* Titik warna mixer: kecil, turun baris kalau panel sempit */
+#panel .swatches{grid-template-columns:repeat(auto-fit,minmax(28px,1fr));gap:12px 2px}
+#panel .swatches .swatch{width:20px;height:20px;min-width:0;min-height:0;padding:0;justify-self:center}
+#panel .swatches .swatch[aria-checked=true]::before{inset:4px}
+
+/* Tema terang: kartu, teks, dan kontrol yang masih berwarna gelap */
+.light #histo,.light #curve{background:#f1f2f2;border:1px solid var(--ln)}
+.light .sl,.light #panel summary,.light #panel .group details>summary,.light #histoBox summary,.light #panel b,.light #panel p,.light label,.light output{color:var(--tx)}
+.light .note,.light .doc span,.light .gal #gsize,.light #left .note,.light #left .item>button.act{color:#5d6060}
+.light #zoom,.light #cropbar{background:#fffffff2;color:var(--tx);box-shadow:0 4px 16px #0002}
+.light #zoom button,.light #cropbar button{color:var(--tx)}
+.light #zoom button.on,.light #cropbar button.ok{color:#fff}
+.light #panel input,.light #panel select,.light dialog input,.light #left input,.light #left select{color:var(--tx)}
+.light #panel input[type=number],.light #panel select,.light dialog input[type=text]{background:#fff;border:1px solid var(--ln)}
+.light input[type=checkbox]{border-color:#5d6060}
+.light input[type=range]:not(.grad)::-moz-range-track{background:#c4c7c7}
+.light input[type=range].grad::-webkit-slider-thumb{border-color:#161717;background:#fff}
+.light input[type=range].grad::-moz-range-thumb{border-color:#161717;background:#fff}
+.light ::-webkit-scrollbar-thumb{background:#b5b8b8}
+.light #export,.light #cropbar button.ok{color:#fff}
+.light #panel .how button.on{color:#fff}
+.light .rs::after{background:#161717}
+/* iPad potret: foto di atas, panel di bawah, tab paling bawah. Galeri tetap di header kiri atas */
+@media(min-width:701px) and (max-width:1099px) and (orientation:portrait){
+body,body.noR{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"h" "m" "f" "s"}
+#side{height:38dvh;gap:6px;padding:8px 10px}
+#side #tabs{order:2;min-height:0}
+#tabs button{min-height:48px}
+.noR #side{height:auto}
+body.gal{grid-template-rows:auto minmax(0,1fr);grid-template-areas:"h" "f"}
+#rs-rw{display:none}
+#panel,#histoBox{width:100%;max-width:620px;margin-inline:auto}
+}

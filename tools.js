@@ -7,14 +7,14 @@ function mini(o, k, label, min, max, done = changed) {
   return el('div', { className: 'sl' }, el('span', { textContent: label }), out, i);
 }
 // Sapuan lembut dalam piksel; pts ternormalisasi, r relatif sisi panjang
-function dabs(g, pts, r, W, H, ox = 0, oy = 0) {
+function dabs(g, pts, r, W, H, ox = 0, oy = 0, soft = 50) {
   if (!r) { // lasso
     if (pts.length < 3) return;
     g.save(); g.fillStyle = g.strokeStyle = '#fff'; g.beginPath(); pts.forEach(p => g.lineTo(p[0]*W - ox, p[1]*H - oy)); g.closePath(); g.fill();
     g.globalAlpha = .4; g.lineJoin = 'round'; g.lineWidth = Math.max(1, Math.max(W, H)*.003); g.stroke(); g.restore(); return; // tepi sedikit lembut
   }
   const R = Math.max(1, r * Math.max(W, H));
-  const dab = (x, y) => { const q = g.createRadialGradient(x, y, R*.5, x, y, R); q.addColorStop(0, '#fff'); q.addColorStop(1, '#fff0'); g.fillStyle = q; g.fillRect(x-R, y-R, R*2, R*2); };
+  const dab = (x, y) => { const q = g.createRadialGradient(x, y, R*Math.min(.98, 1 - soft/100), x, y, R); q.addColorStop(0, '#fff'); q.addColorStop(1, '#fff0'); g.fillStyle = q; g.fillRect(x-R, y-R, R*2, R*2); };
   pts.forEach((p, i) => {
     const a = pts[i-1] || p, n = Math.max(1, Math.ceil(Math.hypot((p[0]-a[0])*W, (p[1]-a[1])*H) / (R*.25)));
     for (let k = 1; k <= n; k++) dab((a[0]+(p[0]-a[0])*k/n)*W - ox, (a[1]+(p[1]-a[1])*k/n)*H - oy);
@@ -26,7 +26,7 @@ function applyHeals(c, heals) {
     const R = Math.ceil(s.r * Math.max(W, H)) + 1, xs = s.pts.map(p => p[0]*W), ys = s.pts.map(p => p[1]*H);
     const x = Math.floor(Math.min(...xs) - R), y = Math.floor(Math.min(...ys) - R);
     const w = Math.ceil(Math.max(...xs) + R) - x, h = Math.ceil(Math.max(...ys) + R) - y;
-    const m = el('canvas', { width: w, height: h }), mg = m.getContext('2d'); dabs(mg, s.pts, s.r, W, H, x, y);
+    const m = el('canvas', { width: w, height: h }), mg = m.getContext('2d'); dabs(mg, s.pts, s.r, W, H, x, y, s.soft);
     const a = mg.getImageData(0, 0, w, h).data, d = g.getImageData(x, y, w, h), o = d.data;
     const src = g.getImageData(x + Math.round(s.dx*W), y + Math.round(s.dy*H), w, h).data, diff = [0, 0, 0];
     if (s.heal) { // rata-rata selisih warna di tepi kuas
@@ -43,13 +43,13 @@ function maskAlpha(m, W, H) {
   const c = el('canvas', { width: W, height: H }), g = c.getContext('2d', { willReadFrequently: true });
   for (const k of m.comps) {
     const t = el('canvas', { width: W, height: H }), q = t.getContext('2d');
-    if (k.type === 'brush') dabs(q, k.pts, k.r, W, H);
+    if (k.type === 'brush') dabs(q, k.pts, k.r, W, H, 0, 0, k.soft);
     else {
       const [a, b] = k.pts.map(p => [p[0]*W, p[1]*H]);
       const gr = k.type === 'linear' ? q.createLinearGradient(...a, ...b) : q.createRadialGradient(...a, 0, ...a, Math.hypot(b[0]-a[0], b[1]-a[1]) || 1);
       gr.addColorStop(k.type === 'linear' ? 0 : Math.min(.99, 1 - (k.f ?? 50)/100), '#fff'); gr.addColorStop(1, '#fff0'); q.fillStyle = gr; q.fillRect(0, 0, W, H);
     }
-    g.globalCompositeOperation = k.op < 0 ? 'destination-out' : 'source-over'; g.drawImage(t, 0, 0);
+    g.globalCompositeOperation = k.op < 0 ? 'destination-out' : 'source-over'; g.globalAlpha = (k.alpha ?? 100)/100; g.drawImage(t, 0, 0);
   }
   return g.getImageData(0, 0, W, H).data;
 }
@@ -57,7 +57,7 @@ function maskAlpha(m, W, H) {
 /* ---------- Kanvas interaktif ---------- */
 const ov = el('canvas', { id: 'ov' }), og = ov.getContext('2d');
 $('main').insertBefore(ov, $('#view').nextSibling);
-const T = { mask: 0, tool: 'brush', op: 1, size: 5, heal: true, source: null, offset: null, picking: false, colorPick: false, ratio: 0, guide: 'thirds', gturn: 0, show: true };
+const T = { mask: 0, tool: 'brush', op: 1, size: 5, alpha: 100, soft: 50, halpha: 100, hsoft: 50, heal: true, source: null, offset: null, picking: false, colorPick: false, ratio: 0, guide: 'thirds', gturn: 0, show: true };
 const turnMap = ([x, y], k) => [[x, y], [y, 1-x], [1-x, 1-y], [1-y, x]][k & 3];
 const getCrop = () => cur.edit.crop ||= { x: 0, y: 0, w: 1, h: 1, angle: 0, turn: 0 };
 function toSrc(v) { // cermin dari geometri di shader
@@ -67,6 +67,8 @@ function toSrc(v) { // cermin dari geometri di shader
   let x = (f(c.x + t[0]*c.w, c.fh) - .5)*A - n('offx')*.5, y = f(c.y + t[1]*c.h, c.fv) - .5 + n('offy')*.5;
   const a = -(n('rotate')*.7854 + ang), C = Math.cos(a), S = Math.sin(a); [x, y] = [C*x - S*y, S*x + C*y];
   const z = (Math.cos(ang) + Math.max(A, 1/A)*Math.abs(Math.sin(ang))) * (1 + n('scale')*.5); x /= z * (1 + n('aspect')*.5); y /= z;
+  const fr = Math.hypot(x, y), th = n('fisheye')*1.35; // sama dengan shader
+  if (th > 0 && fr > 0) { const R = Math.sqrt((A*A + 1)/4), m = R*Math.tan(th*Math.min(fr/R, 1.1))/Math.tan(th)/fr; x *= m; y *= m; }
   const k1 = n('distortion')*.3, k2 = n('dist2')*.3, r2 = x*x + y*y, rc = (A*A + 1)/4;
   const d = Math.max(1 + k1*r2 + k2*r2*r2, .2) / (n('dfill') > 0 ? Math.max(1 + k1*rc + k2*rc*rc, 1) : 1); x *= d; y *= d;
   const w = Math.max(1 + n('vertical')*.5*y + n('horizontal')*.5*x/A, .15);

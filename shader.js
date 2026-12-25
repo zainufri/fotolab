@@ -1,6 +1,6 @@
 // Engine WebGL: satu fragment shader, non-destructive.
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}`;
-const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill vhi vx vy vmode gthresh gspread lutamt lsize gblend gbal'.split(' ');
+const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill fisheye vhi vx vy vmode gthresh gspread lutamt lsize gblend gbal'.split(' ');
 const FS = `precision highp float;varying vec2 v;uniform sampler2D img,lut;uniform vec2 res;uniform float px;
 uniform float ${FLOATS};uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A,oa,mirror,kal;uniform vec2 flip;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
 const vec3 W=vec3(.2126,.7152,.0722);
@@ -89,6 +89,7 @@ void main(){
  vec2 p=(q-.5)*vec2(A,1)-vec2(offx,-offy)*.5;
  float a=-(rotate*.7854+angle),c0=cos(a),s0=sin(a);p=mat2(c0,s0,-s0,c0)*p;
  p/=cos(angle)+max(A,1./A)*abs(sin(angle));p/=1.+scale*.5;p.x/=1.+aspect*.5;float k1=distortion*.3,k2=dist2*.3,rc=(A*A+1.)*.25;
+ float fr=length(p);if(fisheye>0.&&fr>0.){float R=sqrt(rc),th=fisheye*1.35;p*=R*tan(th*min(fr/R,1.1))/tan(th)/fr;}
  p*=max(1.+k1*dot(p,p)+k2*dot(p,p)*dot(p,p),.2);if(dfill>0.)p/=max(1.+k1*rc+k2*rc*rc,1.);
  p/=max(1.+vertical*.5*p.y+horizontal*.5*p.x/A,.15);
  vec3 hq=hom*vec3(p/vec2(A,1)+.5,1.);vec2 u=hq.xy/max(hq.z,.0001);

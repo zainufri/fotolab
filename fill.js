@@ -102,7 +102,7 @@ function fillStroke(c, s, key) {
   let patch = fillCache.get(key);
   if (!patch) {
     const k = Math.min(1, 640 / Math.max(w, h)), sw = Math.max(1, Math.round(w*k)), sh = Math.max(1, Math.round(h*k));
-    const m = el('canvas', { width: w, height: h }), mg = m.getContext('2d'); dabs(mg, s.pts, s.r, W, H, x, y);
+    const m = el('canvas', { width: w, height: h }), mg = m.getContext('2d'); dabs(mg, s.pts, s.r, W, H, x, y, s.soft);
     const small = el('canvas', { width: sw, height: sh }), sg = small.getContext('2d'); sg.drawImage(c, x, y, w, h, 0, 0, sw, sh);
     const mm = el('canvas', { width: sw, height: sh }), mmg = mm.getContext('2d'); mmg.drawImage(m, 0, 0, sw, sh);
     const img = sg.getImageData(0, 0, sw, sh), a = mmg.getImageData(0, 0, sw, sh).data, hole = new Uint8Array(sw*sh);
@@ -119,4 +119,9 @@ function fillStroke(c, s, key) {
   g.drawImage(patch, x, y);
 }
 const fillBase = applyHeals;
-applyHeals = (c, strokes) => strokes.forEach((s, i) => s.mode === 'fill' ? fillStroke(c, s, `${cur?.blobId}|${c.width}|${JSON.stringify(strokes.slice(0, i+1))}`) : fillBase(c, [s]));
+applyHeals = (c, strokes) => strokes.forEach((s, i) => {
+  const a = (s.alpha ?? 100)/100, before = a < 1 && el('canvas', { width: c.width, height: c.height });
+  if (before) before.getContext('2d').drawImage(c, 0, 0);
+  if (s.mode === 'fill') fillStroke(c, s, `${cur?.blobId}|${c.width}|${JSON.stringify(strokes.slice(0, i+1))}`); else fillBase(c, [s]);
+  if (before) { const g = c.getContext('2d'); g.save(); g.globalAlpha = 1 - a; g.drawImage(before, 0, 0); g.restore(); } // campur kembali dengan foto sebelum sapuan
+});

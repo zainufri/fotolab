@@ -29,7 +29,7 @@ function makeLut(c) {
 }
 
 /* ---------- Render, histogram, simpan ---------- */
-let shown = () => before ? { ...newEdit(), crop: cur.edit.crop, adj: { ...DEF, ...Object.fromEntries('distortion vertical horizontal rotate aspect scale offx offy dist2 dfill'.split(' ').map(k => [k, cur.edit.adj[k]])) } } : cur.edit;
+let shown = () => before ? { ...newEdit(), crop: cur.edit.crop, adj: { ...DEF, ...Object.fromEntries('distortion vertical horizontal rotate aspect scale offx offy dist2 dfill fisheye'.split(' ').map(k => [k, cur.edit.adj[k]])) } } : cur.edit;
 const draw = e => engine.render(e, makeLut(e.curves));
 function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!cur) return; draw(shown()); histogram(); }); }
 const hc = el('canvas', { width: 160, height: 100 }), hx = hc.getContext('2d', { willReadFrequently: true });
@@ -38,8 +38,8 @@ function histogram() {
   const d = hx.getImageData(0, 0, 160, 100).data, bins = [0,1,2].map(() => new Array(256).fill(0));
   for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) bins[k][d[i+k]]++;
   const g = $('#histo').getContext('2d'), max = Math.max(...bins.flatMap(b => b.slice(2, 254))) || 1;
-  g.clearRect(0, 0, 256, 70); g.globalCompositeOperation = 'lighter';
-  bins.forEach((b, k) => { g.fillStyle = ['#a33','#3a3','#36c'][k]; b.forEach((n, x) => { const h = Math.min(70, n/max*70); g.fillRect(x, 70-h, 1, h); }); });
+  g.clearRect(0, 0, 256, 70); const lt = document.documentElement.classList.contains('light'); g.globalCompositeOperation = lt ? 'multiply' : 'lighter';
+  bins.forEach((b, k) => { g.fillStyle = (lt ? ['#f3a6a6','#a6dca6','#a6bdf0'] : ['#a33','#3a3','#36c'])[k]; b.forEach((n, x) => { const h = Math.min(70, n/max*70); g.fillRect(x, 70-h, 1, h); }); });
 }
 function flush() { clearTimeout(saveT); if (dirty) { DB.put('photos', dirty).catch(e => alert('Couldn’t save: ' + e?.message)); dirty = null; } }
 function changed() { dirty = cur; clearTimeout(saveT); saveT = setTimeout(flush, 400); render(); }
@@ -63,9 +63,9 @@ function curveUI() {
   let drag = -1;
   const pts = () => cur.edit.curves[chan];
   const paint = () => {
-    g.clearRect(0,0,256,256); g.strokeStyle = '#333';
+    g.clearRect(0,0,256,256); const lt = document.documentElement.classList.contains('light'); g.strokeStyle = lt ? '#cfd1d1' : '#333';
     for (let i = 64; i < 256; i += 64) { g.strokeRect(i,0,0,256); g.strokeRect(0,i,256,0); }
-    g.strokeStyle = { rgb: '#ddd', r: '#f66', g: '#6d6', b: '#69f' }[chan]; g.lineWidth = 2; g.beginPath();
+    g.strokeStyle = { rgb: lt ? '#161717' : '#ddd', r: lt ? '#d33' : '#f66', g: lt ? '#282' : '#6d6', b: lt ? '#25c' : '#69f' }[chan]; g.lineWidth = 2; g.beginPath();
     const f = spline(pts()); for (let x = 0; x <= 256; x++) g.lineTo(x, 256 - f(x/256)*256); g.stroke();
     pts().forEach(p => { g.beginPath(); g.arc(p[0]*256, 256-p[1]*256, 6, 0, 7); g.stroke(); }); g.lineWidth = 1;
   };
@@ -116,7 +116,7 @@ const TABS = {
       sec('Color grading', ...['Shadows','Midtones','Highlights','Global'].map((n, i) => wheel(i, n)))
     ];
   },
-  Effects: () => [sec('Effects', ...many([['texture','Texture'],['clarity','Clarity'],['dehaze','Dehaze'],['vignette','Vignette'],['grain','Grain',0,100]]))],
+  Effects: () => [sec('Presence', ...many([['texture','Texture'],['clarity','Clarity'],['dehaze','Dehaze'],['vignette','Vignette'],['grain','Grain',0,100]]))],
   Detail: () => [
     sec('Sharpening', ...many([['sharp','Amount',0,100],['srad','Radius',0,100],['sdetail','Detail',0,100],['smask','Masking',0,100]])),
     sec('Noise reduction', ...many([['nrl','Luminance',0,100],['nrc','Color',0,100]]))],
@@ -138,7 +138,7 @@ view.onpointerdown = e => {
   const r = view.getBoundingClientRect(), x = (e.clientX-r.left)/r.width, y = (e.clientY-r.top)/r.height, a = cur.edit.adj;
   if (pick === 'wb') {
     // sampel dari foto asli: hanya geometri & kalibrasi (urutannya sebelum WB) yang dipertahankan
-    const keep = 'distortion vertical horizontal rotate aspect scale offx offy dist2 dfill cst rh rs gh gs bh bs mirror kal'.split(' ');
+    const keep = 'distortion vertical horizontal rotate aspect scale offx offy dist2 dfill fisheye cst rh rs gh gs bh bs mirror kal'.split(' ');
     draw({ ...newEdit(), crop: cur.edit.crop, heals: cur.edit.heals, quad: cur.edit.quad, adj: { ...DEF, ...Object.fromEntries(keep.map(k => [k, a[k]])) } });
     const [R, G, B] = engine.pixel(x, y, 5);
     if (Math.max(R, G, B) < .05 || Math.min(R, G, B) > .97) toast('Too dark or clipped. Pick a mid-gray area.');

@@ -68,12 +68,15 @@ TABS.Mask = () => {
         btn(n, () => { T.tool = t === 'lasso' ? 'brush' : t; T.lasso = t === 'lasso'; T.shape = -1; panel(); }, t === (T.tool === 'brush' && T.lasso ? 'lasso' : T.tool)))),
       note(T.tool === 'brush' && T.lasso ? 'Circle an area. The ends close when you lift.' : { brush: 'Paint on the photo.', linear: 'Drag on the photo from strong to faded.', radial: 'Drag from the center outward.' }[T.tool]),
       ...(T.tool === 'brush' && !T.lasso && !k ? [mini(T, 'size', 'Brush size', 1, 30, () => {})] : []),
+      ...(T.tool === 'brush' && !k ? [mini(T, 'alpha', 'Opacity', 1, 100, () => {}), ...(T.lasso ? [] : [mini(T, 'soft', 'Softness', 0, 100, () => {})])] : []),
       el('div', { className: 'how' }, btn('Add area', mode(1), op > 0), btn('Subtract area', mode(-1), op < 0))),
     sec('Shapes', ...(m.comps.length ? [sortable(tiles(...m.comps.map((c, i) => tile(ART[c.type], (c.op < 0 ? '− ' : '+ ') + c.n, () => { T.shape = i; panel(); }, i === T.shape))),
         m.comps, () => { T.shape = m.comps.indexOf(k); redraw(); })] : [note('Nothing drawn yet.')]),
       ...(m.comps.length > 1 ? [note('Drag to reorder. A subtract shape only cuts the shapes before it.')] : []),
       ...(k?.type === 'radial' ? [mini({ get f() { return k.f ?? 50; }, set f(v) { k.f = v; } }, 'f', 'Feather', 0, 100)] : []),
-      ...(k?.type === 'brush' && k.r ? [mini({ get s() { return Math.round(k.r*100); }, set s(v) { k.r = v/100; } }, 's', 'Brush size', 1, 30)] : [])),
+      ...(k?.type === 'brush' && k.r ? [mini({ get s() { return Math.round(k.r*100); }, set s(v) { k.r = v/100; } }, 's', 'Brush size', 1, 30)] : []),
+      ...(k?.type === 'brush' ? [mini({ get a() { return k.alpha ?? 100; }, set a(v) { k.alpha = T.alpha = v; } }, 'a', 'Opacity', 1, 100)] : []),
+      ...(k?.type === 'brush' && k.r ? [mini({ get h() { return k.soft ?? 50; }, set h(v) { k.soft = T.soft = v; } }, 'h', 'Softness', 0, 100)] : [])),
     el('div', { className: 'acts' }, btn('Show overlay', () => { T.show = !T.show; panel(); }, T.show),
       btn('Undo', () => { m.comps.pop(); T.shape = -1; redraw(); }),
       ...(k ? [btn('Delete shape', () => { m.comps.splice(T.shape, 1); T.shape = -1; redraw(); })] : []),
@@ -135,7 +138,7 @@ ov.onpointerdown = e => {
   const i = m.comps.findLastIndex(k => near(pinOf(k)));
   if (i >= 0) { T.shape = i; drag = { c: m.comps[i], from: s, orig: structuredClone(m.comps[i].pts) }; return panel(); }
   drag = { from: s, at: v, make: true };
-  if (T.tool === 'brush') { drag = { c: { type: 'brush', op: T.op, r: T.lasso ? 0 : T.size/100, pts: [s] }, paint: true }; m.comps.push(drag.c); T.shape = -1; changed(); }
+  if (T.tool === 'brush') { drag = { c: { type: 'brush', op: T.op, r: T.lasso ? 0 : T.size/100, alpha: T.alpha, soft: T.soft, pts: [s] }, paint: true }; m.comps.push(drag.c); T.shape = -1; changed(); }
 };
 ov.onpointermove = e => {
   if (tab !== 'Mask') return baseMove(e);
@@ -245,7 +248,7 @@ TABS.Effects = () => {
   const mono = el('input', { type: 'checkbox', checked: !a.gcolor, onchange: () => { a.gcolor = mono.checked ? 0 : 100; changed(); } });
   const dist = (n, v, pts) => tile(dots(pts), n, () => { a.gunif = v; changed(); panel(); }, !!a.gunif === !!v);
   const choice = (key, list) => tiles(...list.map(([v, n]) => btn(n, () => { a[key] = v; changed(); panel(); }, (a[key] || 0) === v)));
-  return [sec('Effects', ...many([['texture','Texture'],['clarity','Clarity'],['dehaze','Dehaze']])),
+  return [sec('Presence', ...many([['texture','Texture'],['clarity','Clarity'],['dehaze','Dehaze']])),
     sec('Mirror', choice('mirror', [[0,'Off'],[1,'Left → right'],[2,'Right → left'],[3,'Top → bottom'],[4,'Bottom → top']])),
     sec('Kaleidoscope', choice('kal', [[0,'Off'],[4,'4'],[6,'6'],[8,'8'],[12,'12']])),
     sec('Grain', el('div', { className: 'sl' }, el('span', { textContent: 'Amount (%)' }), num, range), slider('gsize', 'Size', 0, 100), slider('grough', 'Roughness', 0, 100),
