@@ -242,9 +242,12 @@ $('#dlg').onclose = async () => {
   const files = [], failed = [], used = new Set();
   for (const [i, p] of list.entries()) {
     toast(`Preparing ${i+1} of ${list.length}`);
-    const base = await exportName(p, i);
-    let name = base, n = 2; while (used.has(name)) name = `${base}-${n++}`; used.add(name);
-    try { files.push(await renderFile(p, type, q, long, name)); } catch (e) { failed.push(`${p.name}: ${e.message}`); }
+    try {
+      if (!(await DB.get('blobs', p.blobId))) throw new Error('original file is missing, import it again');
+      const base = await exportName(p, i);
+      let name = base, n = 2; while (used.has(name)) name = `${base}-${n++}`; used.add(name);
+      files.push(await renderFile(p, type, q, long, name));
+    } catch (e) { failed.push(`${p.name}: ${e.message}`); }
   }
   if (files.length > 1 && touch && navigator.canShare?.({ files })) shareDialog(files); else await download(files);
   exporting = false;

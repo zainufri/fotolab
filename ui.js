@@ -27,11 +27,20 @@ paste = async () => {
   const list = sel.size ? chosen() : cur ? [cur] : [];
   if (busy || !list.length) return;
   busy = true;
+  const failed = []; // satu foto bermasalah tidak menghentikan yang lain
   try {
-    for (const [i, p] of list.entries()) { toast(`Pasting ${i+1} of ${list.length}`); await applyTo(p, clip, 'Paste'); await refreshThumb(p); }
-    sel.clear(); selecting = false; panel(); strip(); toast(`Preset pasted to ${list.length} photos`);
-  } catch (e) { toast('Couldn’t paste: ' + e.message); }
-  finally { busy = false; }
+    for (const [i, p] of list.entries()) {
+      toast(`Pasting ${i+1} of ${list.length}`);
+      try {
+        if (!p.video && !(await DB.get('blobs', p.blobId))) throw new Error('original file is missing, import it again');
+        await applyTo(p, clip, 'Paste'); await refreshThumb(p);
+      } catch (e) { failed.push(`${p.name} (${e.message})`); }
+    }
+    sel.clear(); selecting = false; panel(); strip();
+    const done = list.length - failed.length;
+    if (failed.length) ask(`Pasted to ${done} of ${list.length} photos. Failed: ${failed.join(', ')}`);
+    else toast(`Preset pasted to ${list.length} photos`);
+  } finally { busy = false; }
 };
 const copy = async () => { if (!cur) return; await copySettings(); if (clip) toast('Preset copied. Tick the target photos, then Paste.'); };
 $('#copy').onclick = copy; $('#pasteBtn').onclick = () => paste();
