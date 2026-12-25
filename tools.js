@@ -119,7 +119,7 @@ function overlay(screen) {
   const W = ov.width = view.offsetWidth * Math.min(4, window.ZOOM || 1), H = ov.height = view.offsetHeight * Math.min(4, window.ZOOM || 1);
   og.strokeStyle = '#fff'; og.lineWidth = 1.5;
   if (screen?.length) { og.beginPath(); screen.forEach(p => og.lineTo(p[0]*W, p[1]*H)); og.stroke(); }
-  if (tab !== 'Crop') return;
+  if (tab !== 'Crop' || onPts()) return;
   const c = getCrop(), p = turnMap([c.x, c.y], 4-c.turn), q = turnMap([c.x+c.w, c.y+c.h], 4-c.turn);
   const x = Math.min(p[0], q[0])*W, y = Math.min(p[1], q[1])*H, w = Math.abs(q[0]-p[0])*W, h = Math.abs(q[1]-p[1])*H;
   og.fillStyle = '#000a'; og.fillRect(0, 0, W, H); og.clearRect(x, y, w, h); og.strokeRect(x, y, w, h);

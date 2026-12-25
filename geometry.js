@@ -18,7 +18,7 @@ const convex = q => q.every((a, i) => { const b = q[(i+1)%4], c = q[(i+2)%4]; re
 
 // Perspektif 4 titik ada di tab Optics. editPts = sedang mengatur titik (bukan kotak crop)
 let editPts = false, ptsStart = null, corner = -1;
-const onPts = () => tab === 'Optics' && editPts;
+const onPts = () => tab === 'Crop' && editPts;
 const startQuad = () => [[.2,.2],[.8,.2],[.8,.8],[.2,.8]];
 const geoShown = shown; // saat menaruh titik, koreksi dimatikan agar sudut asli terlihat
 shown = () => { const e = geoShown(); return onPts() ? { ...e, quad: null } : before ? { ...e, quad: cur.edit.quad } : e; };
@@ -69,4 +69,4 @@ TABS.Optics = () => {
     row(btn('Fill frame', () => { a.dfill = a.dfill ? 0 : 100; changed(); panel(); }, !!a.dfill)))];
 };
 const geoPanel = panel;
-panel = () => { if (cur) cur.edit.quad ??= null; if (tab !== 'Optics') editPts = false; geoPanel(); };
+panel = () => { if (cur) cur.edit.quad ??= null; if (tab !== 'Crop') editPts = false; geoPanel(); };

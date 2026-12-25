@@ -6,13 +6,21 @@ function keepOpen() { // ingat section mana yang terbuka
     d.firstChild.onclick = () => setTimeout(() => d.open ? opened.add(t) : opened.delete(t));
   });
 }
-const GROUPED = ['Light', 'Color', 'Effects', 'Detail'].map(n => [n, TABS[n]]);
-const TOOLS = ['Crop', 'Optics', 'Heal', 'Mask'].map(n => [n, TABS[n]]);
+// Enam tab: Light, Color, Effects, Crop, Retouch, Mask
+const BASE = { ...TABS };
 Object.keys(TABS).forEach(k => delete TABS[k]);
-TABS.Edit = () => GROUPED.map(([n, f]) => { const d = sec(n, ...f()); d.className = 'group'; return d; });
-TOOLS.forEach(([n, f]) => TABS[n] = f);
-ICON.Edit = ['Edit', 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4'];
-tab = 'Edit';
+const secName = d => d.firstChild.textContent;
+const pickSecs = (list, names) => names.map(n => list.find(d => secName(d) === n)).filter(Boolean);
+TABS.Light = () => { // tone + kurva jadi satu, tidak bisa dilipat
+  const [tone, curve] = BASE.Light();
+  return [el('div', {}, ...[...tone.children].slice(1), el('p', { className: 'note', textContent: 'Tone curve' }), ...[...curve.children].slice(1))];
+};
+// Optics tidak punya tab sendiri: isinya dibagi ke Color dan Crop
+TABS.Color = () => [...BASE.Color(), ...pickSecs(BASE.Optics(), ['Calibration'])];
+TABS.Effects = () => pickSecs([...BASE.Effects(), ...BASE.Detail()], ['Presence', 'Noise reduction', 'Sharpening', 'Vignette', 'Glow & lens', 'Grain', 'Mirror', 'Kaleidoscope']);
+TABS.Crop = () => onPts() ? BASE.Optics() : [...BASE.Crop(), ...pickSecs(BASE.Optics(), ['Perspective', 'Transform', 'Fisheye & lens'])];
+TABS.Heal = BASE.Heal; TABS.Mask = BASE.Mask;
+tab = 'Light';
 
 // Garis terisi dari titik nol ke posisi slider
 function fill(i) {

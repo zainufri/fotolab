@@ -6,7 +6,7 @@ function endCrop(apply) {
   if (onPts()) return endPts(apply); // ✓ / ✕ saat mengatur titik hanya menutup mode titik
   if (tab !== 'Crop') return;
   if (!apply && cropStart) { cur.edit.crop = structuredClone(cropStart.crop); cur.edit.quad = structuredClone(cropStart.quad); T.ratio = 0; changed(); }
-  tab = 'Edit'; panel(); render(); fit();
+  tab = 'Light'; panel(); render(); fit();
 }
 const cropBar = el('div', { id: 'cropbar', hidden: true },
   el('button', { innerHTML: cropIcon('M6 6l12 12M18 6L6 18'), title: 'Cancel crop (Esc)', ariaLabel: 'Cancel crop', onclick: () => endCrop(false) }),

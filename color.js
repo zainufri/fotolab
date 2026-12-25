@@ -108,7 +108,7 @@ dropper(ov, () => tab === 'Mask' && T.colorPick);
 addEventListener('pointerdown', e => { if (!e.isPrimary) hideLoupe(); }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape' && pick) setPick(pick); });
 const colorPanel = panel;
-panel = () => { if (pick && tab !== 'Edit') { pick = null; document.body.classList.remove('pick'); hideLoupe(); } colorPanel(); };
+panel = () => { if (pick && tab !== 'Color') { pick = null; document.body.classList.remove('pick'); hideLoupe(); } colorPanel(); };
 
 // Penanda titik sumber Heal/Clone
 const healOverlay = overlay;

@@ -85,22 +85,35 @@ $('header').append(themeBtn);
 let lightSaved = false; try { lightSaved = localStorage.getItem('fotolab-theme') === 'light'; } catch {}
 setTheme(lightSaved);
 
-/* ---------- Grid saat mengatur Transform ---------- */
-let tGrid = true;
-const tOverlay = overlay;
-overlay = screen => {
-  tOverlay(screen);
-  const on = !!cur && tab === 'Optics' && !onPts();
-  ov.style.pointerEvents = on ? 'none' : ''; // grid tidak boleh menangkap sentuhan
-  if (!on || !tGrid) return;
-  ov.hidden = false;
-  Object.assign(ov.style, { left: view.offsetLeft+'px', top: view.offsetTop+'px', width: view.offsetWidth+'px', height: view.offsetHeight+'px' });
-  ov.width = view.offsetWidth; ov.height = view.offsetHeight; gridLines(og, ov.width, ov.height);
-};
-const tOptics = TABS.Optics;
-TABS.Optics = () => {
-  const list = tOptics(), t = list.find(d => d.firstChild.textContent === 'Transform');
-  if (t) t.firstChild.after(el('nav', {}, btn('Grid', () => { tGrid = !tGrid; panel(); render(); }, tGrid)));
+/* ---------- Grid Transform: otomatis saat slider dipakai, atau dikunci menyala ---------- */
+let tGrid = false, tBusy = false, tHide;
+const tCanvas = el('canvas', { id: 'tgrid', hidden: true });
+tCanvas.style.cssText = 'position:absolute;pointer-events:none'; // tidak boleh menghalangi geser kotak crop
+stage.insertBefore(tCanvas, ov.nextSibling);
+function drawTGrid() {
+  tCanvas.hidden = !cur || tab !== 'Crop' || onPts() || !(tGrid || tBusy);
+  if (tCanvas.hidden) return;
+  Object.assign(tCanvas.style, { left: view.offsetLeft+'px', top: view.offsetTop+'px', width: view.offsetWidth+'px', height: view.offsetHeight+'px', transform: view.style.transform });
+  tCanvas.width = view.offsetWidth; tCanvas.height = view.offsetHeight;
+  gridLines(tCanvas.getContext('2d'), tCanvas.width, tCanvas.height);
+}
+const inTransform = e => e.target.type === 'range' && e.target.closest('details')?.firstChild.textContent === 'Transform';
+for (const type of ['pointerdown', 'input']) $('#panel').addEventListener(type, e => {
+  if (!inTransform(e)) return;
+  clearTimeout(tHide); tBusy = true; drawTGrid();
+  if (type === 'input') tHide = setTimeout(tDone, 1200); // untuk keyboard
+});
+function tDone() { clearTimeout(tHide); tHide = setTimeout(() => { tBusy = false; drawTGrid(); }, 800); }
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { if (tBusy) tDone(); });
+const tRender = render;
+render = () => { tRender(); requestAnimationFrame(drawTGrid); };
+const tPanel = panel;
+panel = () => { tPanel(); drawTGrid(); };
+new ResizeObserver(drawTGrid).observe(stage);
+const tCrop = TABS.Crop;
+TABS.Crop = () => {
+  const list = tCrop(), t = list.find(d => d.firstChild.textContent === 'Transform');
+  if (t) t.firstChild.after(el('nav', {}, btn('Keep grid on', () => { tGrid = !tGrid; panel(); }, tGrid)));
   return list;
 };
 
