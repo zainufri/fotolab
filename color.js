@@ -147,7 +147,6 @@ overlay = screen => {
 
 /* ---------- Efek: bentuk vignette, glow, lensa ---------- */
 Object.assign(DEF, { vmid: 50, vfeather: 60, gthresh: 75, gspread: 30 });
-GROUPS.Effects += ' vmid vround vfeather vhi vx vy vmode bloom halation gthresh gspread ca';
 const fxTab = TABS.Effects;
 TABS.Effects = () => {
   const a = cur.edit.adj; a.vmid ??= 50; a.vfeather ??= 60; a.gthresh ??= 75; a.gspread ??= 30;

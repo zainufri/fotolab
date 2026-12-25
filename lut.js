@@ -39,7 +39,6 @@ async function removeLut(id) {
   panel();
 }
 DEF.lutamt = 100;
-GROUPS.Color += ' lutamt'; GROUPS.LUT = 'lutId'; WHOLE.push('LUT');
 const lutTab = TABS.Color;
 TABS.Color = () => {
   const e = cur.edit; e.lutId ??= null; e.adj.lutamt ??= 100;

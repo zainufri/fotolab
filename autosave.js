@@ -89,7 +89,7 @@ open = p => {
 window.startSession = async () => {
   try {
     draft = await DB.get('blobs', STATE_KEY) || null;
-    if (draft && (draft.active || !photos.length) && await resumeDraft()) return toast('Restored your last video edit');
+    if (draft && (draft.active || !photos.length) && await resumeDraft()) { setMode('gal'); strip(); return toast('Video restored. Tap Edit to continue.'); }
   } catch (e) { toast('Couldn’t restore the video: ' + e.message); }
   strip();
   let last; try { last = localStorage.getItem('lastPhoto'); } catch {}

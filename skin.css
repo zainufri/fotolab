@@ -276,3 +276,25 @@ body{height:var(--app-h,100dvh)}
 .video #cull{display:none}
 #vprog{min-width:300px}#vprog progress{width:100%;margin-bottom:12px}
 @media(max-width:500px){#vbar{gap:2px}#vbar button{min-width:38px;padding:0 4px}#vtime{font-size:11px}}
+
+/* Dialog Copy settings / Sync / Save preset */
+#copydlg{width:min(340px,92vw);border-radius:20px;padding:18px 14px 14px}
+#copydlg h3{font-size:17px;font-weight:600;margin:0 4px 12px}
+#copydlg .cl{max-height:60vh;overflow:auto}
+#copydlg .cc{background:var(--btn);border-radius:14px;margin-bottom:6px;padding:0 12px}
+#copydlg .ch,#copydlg .ci{display:flex;align-items:center;gap:12px;min-height:48px;margin:0}
+#copydlg .ci{min-height:40px;padding-left:32px;border-top:1px solid var(--ln);cursor:pointer;font-size:13px}
+#copydlg .cl [hidden]{display:none}
+#copydlg .ci span,#copydlg .cx span{flex:1;text-align:left}
+#copydlg .cx{flex:1;display:flex;align-items:center;gap:12px;align-self:stretch;background:none;border:0;padding:0}
+#copydlg .cx small{opacity:.6;font-size:12px}#copydlg .cx b{width:16px;font-weight:400;opacity:.6}
+#copydlg input[type=checkbox]{position:relative;flex:none;width:20px;height:20px;margin:0;border:2px solid #777;border-radius:6px;background:none}
+#copydlg input[type=checkbox]:checked,#copydlg input[type=checkbox]:indeterminate{background:var(--tx);border-color:var(--tx)}
+#copydlg input[type=checkbox]:checked::after{content:'';position:absolute;left:5px;top:1px;width:4px;height:9px;border:solid var(--pan);border-width:0 2px 2px 0;transform:rotate(45deg)}
+#copydlg input[type=checkbox]:indeterminate::after{content:'';position:absolute;left:3px;top:7px;width:10px;height:2px;background:var(--pan);border:0;transform:none}
+#copydlg .cf{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:12px}
+#copydlg .cf button{height:42px;border-radius:12px}
+#copydlg .cf .go{background:var(--tx);color:var(--pan)}
+
+/* Galeri kosong (pengunjung pertama) */
+body.gal #strip:empty::before{content:'Import a photo or video to start.';display:block;width:100%;margin:auto;padding:48px 16px;text-align:center;opacity:.65}

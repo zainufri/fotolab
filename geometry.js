@@ -1,5 +1,4 @@
 // Lensa/fisheye dan pelurus 4 titik (homography)
-GROUPS.Optics += ' dist2 dfill fisheye';
 
 // matriks 3×3 yang memetakan bounding box -> segi empat sumber (row-major)
 function homography(q) {

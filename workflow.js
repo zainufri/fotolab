@@ -1,14 +1,29 @@
 // Culling, album, copy/paste/sync, preset, history, snapshot
-const GROUPS = {
-  Light: 'exposure contrast highlights shadows whites blacks', Effects: 'texture clarity dehaze vignette grain',
-  Color: 'gblend gbal temp tint vibrance saturation bw phue psat plum prange ' + [0,1,2,3,4,5,6,7].map(i => `h${i} s${i} l${i} bw${i}`).join(' ') + ' ' + [0,1,2,3].map(i => `g${i}h g${i}s g${i}l`).join(' '),
-  Detail: 'sharp srad sdetail smask nrl nrc', Optics: 'distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs',
-  Curves: 'curves', PointColor: 'point', Masks: 'masks', Heals: 'heals', Crop: 'crop', Perspective: 'quad'
-};
-const WHOLE = ['Curves','PointColor','Masks','Heals','Crop','Perspective'];
-const extract = (e, groups) => groups.reduce((o, g) => {
-  if (WHOLE.includes(g)) o.other[GROUPS[g]] = structuredClone(e[GROUPS[g]]);
-  else for (const k of GROUPS[g].split(' ')) o.adj[k] = e.adj[k] ?? DEF[k] ?? 0;
+// Salin/sync per item: [nama, kunci slider, field utuh, jenis retouch]
+const COPY = [
+  ['Light', 'Light', [['Tone', 'exposure contrast highlights shadows whites blacks'], ['Tone curve', '', 'curves']]],
+  ['Color', 'Color', [['White balance', 'temp tint vibrance saturation'],
+    ['Color mixer / B&W', 'bw ' + [0,1,2,3,4,5,6,7].map(i => `h${i} s${i} l${i} bw${i}`).join(' ')],
+    ['Point color', 'phue psat plum prange', 'point'],
+    ['Color grading', 'gblend gbal ' + [0,1,2,3].map(i => `g${i}h g${i}s g${i}l`).join(' ')],
+    ['Calibration', 'cst rh rs gh gs bh bs'], ['LUT', 'lutamt', 'lutId']]],
+  ['Effects', 'Effects', [['Presence', 'texture clarity dehaze'], ['Sharpening', 'sharp srad sdetail smask'], ['Noise reduction', 'nrl nrc'],
+    ['Vignette', 'vignette vmid vround vfeather vhi vx vy vmode'], ['Grain', 'grain gsize grough gcolor gunif'],
+    ['Glow & lens', 'bloom halation gthresh gspread ca'], ['Mirror & kaleidoscope', 'mirror kal']]],
+  ['Crop', 'Crop', [['Crop & straighten', '', 'crop'], ['Perspective', '', 'quad'],
+    ['Transform', 'distortion vertical horizontal rotate aspect scale offx offy defringe'], ['Fisheye & lens', 'fisheye dist2 dfill']]],
+  ['Retouch', 'Heal', [['Healing', '', '', 'healing'], ['Skin', '', '', 'skin'], ['Teeth', '', '', 'teeth'], ['Reshape', '', '', 'reshape']]],
+  ['Mask', 'Mask', [['All masks', '', 'masks']]]
+];
+const COPY_ITEMS = COPY.flatMap(c => c[2]);
+const healType = h => h.mode === 'teeth' ? 'teeth' : /^(push|slim|bloat)$/.test(h.mode) ? 'reshape' : !h.mode || h.mode === 'fill' || h.mode === 'heal2' ? 'healing' : 'skin';
+const extract = (e, names) => COPY_ITEMS.filter(i => names.includes(i[0])).reduce((o, [, keys, field, type]) => {
+  for (const k of (keys || '').split(' ').filter(Boolean)) o.adj[k] = e.adj[k] ?? DEF[k] ?? 0;
+  if (field) o.other[field] = structuredClone(e[field] ?? null);
+  if (type) {
+    (o.other.healTypes ||= []).push(type);
+    (o.other.heals ||= []).push(...structuredClone((e.heals || []).filter(h => healType(h) === type)));
+  }
   return o;
 }, { adj: {}, other: {} });
 const core = e => { const { history, snapshots, hi, ...s } = e; return structuredClone(s); };
@@ -30,7 +45,13 @@ function record(p, label) {
   e.hi = h.length - 1;
   DB.put('photos', p); if (p === cur) leftUI();
 }
-const applyTo = async (p, clip, label) => { Object.assign(p.edit.adj, clip.adj); Object.assign(p.edit, structuredClone(clip.other)); record(p, label); await DB.put('photos', p); };
+const applyTo = async (p, clip, label) => {
+  const { healTypes, ...other } = structuredClone(clip.other);
+  if (healTypes) { // hanya ganti jenis retouch yang dipilih; sisanya milik foto tujuan tetap
+    other.heals = [...(p.edit.heals || []).filter(h => !healTypes.includes(healType(h))), ...other.heals].sort((a, b) => (b.mode === 'auto') - (a.mode === 'auto'));
+  }
+  Object.assign(p.edit.adj, clip.adj); Object.assign(p.edit, other); record(p, label); await DB.put('photos', p);
+};
 let ht, clip = null, albums = [], presets = [], album = null, sel = new Set(), selecting = false, autoBtn = false, caps = false;
 const filter = { flag: '', star: 0, color: '' };
 const baseChanged = changed;
@@ -49,22 +70,45 @@ function jump(i) {
 }
 const step = d => { commitNow(); if (cur) jump(activeAt(cur.edit) + d); };
 
-// Saat salin/sync, area (crop, mask, upright) ikut tercentang bila foto sumbernya memang punya
-const hasArea = k => !!{ Crop: cur?.edit.crop, Masks: cur?.edit.masks.length, Perspective: cur?.edit.quad }[k];
-function choose(title, areas) {
+function choose(title) {
   return new Promise(ok => {
-    const d = el('dialog', {}, el('b', { textContent: title }), ...Object.keys(GROUPS).map(k => el('label', {}, el('span', {}, el('input', { type: 'checkbox', value: k, checked: ['Masks','Heals','Crop','Perspective'].includes(k) ? !!areas && hasArea(k) : true }), ' '+k))));
-    d.append(row(btn('Cancel', () => d.close()), btn('OK', () => d.close('ok'))));
-    d.onclose = () => { ok(d.returnValue ? [...d.querySelectorAll(':checked')].map(i => i.value) : null); d.remove(); };
-    document.body.append(d); d.showModal();
+    const box = (checked, label) => el('input', { type: 'checkbox', checked, ariaLabel: label });
+    const cats = COPY.map(([name, icon, items]) => {
+      const on = !['Crop', 'Retouch', 'Mask'].includes(name);
+      const all = box(on, 'All ' + name), count = el('small'), mark = el('b', { textContent: '+' });
+      const boxes = items.map(([n]) => Object.assign(box(on, n), { value: n }));
+      const list = el('div', { hidden: true }, ...items.map(([n], i) => el('label', { className: 'ci' }, el('span', { textContent: n }), boxes[i])));
+      const head = el('button', { type: 'button', className: 'cx', ariaExpanded: 'false' });
+      head.innerHTML = svg(ICON[icon][1]);
+      head.append(el('span', { textContent: name }), count, mark);
+      head.onclick = () => { list.hidden = !list.hidden; head.ariaExpanded = String(!list.hidden); mark.textContent = list.hidden ? '+' : '−'; };
+      const sync = () => {
+        const n = boxes.filter(x => x.checked).length;
+        all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; count.textContent = `${n}/${boxes.length}`;
+      };
+      all.onchange = () => { boxes.forEach(x => x.checked = all.checked); update(); };
+      boxes.forEach(x => x.onchange = () => update());
+      return { boxes, sync, node: el('div', { className: 'cc' }, el('div', { className: 'ch' }, head, all), list) };
+    });
+    const picked = () => cats.flatMap(c => c.boxes).filter(x => x.checked).map(x => x.value);
+    const done = el('button', { type: 'button', className: 'go', onclick: () => d.close('ok') });
+    const update = () => {
+      cats.forEach(c => c.sync());
+      const n = picked().length;
+      done.disabled = !n; done.textContent = n ? `${title.startsWith('Sync') ? 'Sync' : title.startsWith('Save') ? 'Save' : 'Copy'} ${n} items` : 'Nothing selected';
+    };
+    const d = el('dialog', { id: 'copydlg' }, el('h3', { textContent: title }), el('div', { className: 'cl' }, ...cats.map(c => c.node)),
+      el('div', { className: 'cf' }, el('button', { type: 'button', textContent: 'Cancel', onclick: () => d.close() }), done));
+    d.onclose = () => { ok(d.returnValue ? picked() : null); d.remove(); };
+    update(); document.body.append(d); d.showModal();
   });
 }
-async function copySettings() { const g = cur && await choose('Copy settings', true); if (g) clip = extract(cur.edit, g); }
+async function copySettings() { const g = cur && await choose('Copy settings'); if (g) clip = extract(cur.edit, g); }
 async function paste() { if (cur && clip) { await applyTo(cur, clip, 'Paste'); render(); panel(); } }
 async function sync() {
   const targets = photos.filter(p => sel.has(p.id) && p !== cur);
   if (!cur || !targets.length) return alert('Select target photos first (tick them or Ctrl/⌘+click).');
-  const g = await choose(`Sync to ${targets.length} photos`, true); if (!g) return;
+  const g = await choose(`Sync to ${targets.length} photos`); if (!g) return;
   const c = extract(cur.edit, g); for (const p of targets) await applyTo(p, c, 'Sync');
 }
 

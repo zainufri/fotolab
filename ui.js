@@ -115,7 +115,7 @@ view.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', release);
 addEventListener('keydown', e => { if (e.key === 'Escape' && sel.size && !document.querySelector('dialog[open]')) { sel.clear(); strip(); } });
 
-document.body.classList.add('noL'); setMode('edit');
+document.body.classList.add('noL'); setMode('gal'); // aplikasi dibuka di galeri
 // Tombol rating/flag disembunyikan sampai diminta lewat Menu
 addEventListener('DOMContentLoaded', () => {
   const menu = () => document.body.classList.toggle('more', !document.body.classList.contains('noL'));

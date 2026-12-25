@@ -44,10 +44,15 @@ function maskAlpha(m, W, H) {
   for (const k of m.comps) {
     const t = el('canvas', { width: W, height: H }), q = t.getContext('2d');
     if (k.type === 'brush') dabs(q, k.pts, k.r, W, H, 0, 0, k.soft);
-    else {
+    else if (k.type === 'radial') { // elips: sumbu utama ke arah titik tarik, sumbu lain = R * sq
+      const [a, b] = k.pts.map(p => [p[0]*W, p[1]*H]), R = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1, L = (W + H) * 20;
+      q.translate(...a); q.rotate(Math.atan2(b[1]-a[1], b[0]-a[0])); q.scale(1, k.sq ?? 1);
+      const gr = q.createRadialGradient(0, 0, 0, 0, 0, R);
+      gr.addColorStop(Math.min(.99, 1 - (k.f ?? 50)/100), '#fff'); gr.addColorStop(1, '#fff0'); q.fillStyle = gr; q.fillRect(-L, -L, 2*L, 2*L);
+    } else {
       const [a, b] = k.pts.map(p => [p[0]*W, p[1]*H]);
-      const gr = k.type === 'linear' ? q.createLinearGradient(...a, ...b) : q.createRadialGradient(...a, 0, ...a, Math.hypot(b[0]-a[0], b[1]-a[1]) || 1);
-      gr.addColorStop(k.type === 'linear' ? 0 : Math.min(.99, 1 - (k.f ?? 50)/100), '#fff'); gr.addColorStop(1, '#fff0'); q.fillStyle = gr; q.fillRect(0, 0, W, H);
+      const gr = q.createLinearGradient(...a, ...b);
+      gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#fff0'); q.fillStyle = gr; q.fillRect(0, 0, W, H);
     }
     g.globalCompositeOperation = k.op < 0 ? 'destination-out' : 'source-over'; g.globalAlpha = (k.alpha ?? 100)/100; g.drawImage(t, 0, 0);
   }

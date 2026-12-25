@@ -73,7 +73,8 @@ TABS.Mask = () => {
     sec('Shapes', ...(m.comps.length ? [sortable(tiles(...m.comps.map((c, i) => tile(ART[c.type], (c.op < 0 ? '− ' : '+ ') + c.n, () => { T.shape = i; panel(); }, i === T.shape))),
         m.comps, () => { T.shape = m.comps.indexOf(k); redraw(); })] : [note('Nothing drawn yet.')]),
       ...(m.comps.length > 1 ? [note('Drag to reorder. A subtract shape only cuts the shapes before it.')] : []),
-      ...(k?.type === 'radial' ? [mini({ get f() { return k.f ?? 50; }, set f(v) { k.f = v; } }, 'f', 'Feather', 0, 100)] : []),
+      ...(k?.type === 'radial' ? [mini({ get f() { return k.f ?? 50; }, set f(v) { k.f = v; } }, 'f', 'Feather', 0, 100),
+        mini({ get q() { return Math.round((k.sq ?? 1)*100); }, set q(v) { k.sq = v/100; } }, 'q', 'Oval (100 = circle)', 10, 300)] : []),
       ...(k?.type === 'brush' && k.r ? [mini({ get s() { return Math.round(k.r*100); }, set s(v) { k.r = v/100; } }, 's', 'Brush size', 1, 30)] : []),
       ...(k?.type === 'brush' ? [mini({ get a() { return k.alpha ?? 100; }, set a(v) { k.alpha = T.alpha = v; } }, 'a', 'Opacity', 1, 100)] : []),
       ...(k?.type === 'brush' && k.r ? [mini({ get h() { return k.soft ?? 50; }, set h(v) { k.soft = T.soft = v; } }, 'h', 'Softness', 0, 100)] : [])),
@@ -99,6 +100,12 @@ function toScr(s) { // kebalikan toSrc (Newton)
 }
 const pinOf = c => c.type === 'linear' ? [(c.pts[0][0]+c.pts[1][0])/2, (c.pts[0][1]+c.pts[1][1])/2] : c.pts[0];
 const shapes = () => cur.edit.masks[T.mask]?.comps || [];
+// titik pada elips (koordinat sumber); t = 0 searah titik tarik utama, t = PI/2 sumbu samping
+function ovalPt(c, t, scale = 1) {
+  const W = engine.base.width, H = engine.base.height, [a, b] = c.pts;
+  const dx = (b[0]-a[0])*W, dy = (b[1]-a[1])*H, x = Math.cos(t)*scale, y = Math.sin(t)*(c.sq ?? 1)*scale;
+  return [a[0] + (dx*x - dy*y)/W, a[1] + (dy*x + dx*y)/H];
+}
 const baseOverlay = overlay;
 overlay = screen => {
   baseOverlay(screen);
@@ -118,9 +125,8 @@ overlay = screen => {
     [0, .5, 1].forEach(t => line(Array.from({ length: 21 }, (_, i) => { const u = (i/10 - 1)*L*.6; return [(a[0]+d[0]*t+n[0]*u)/BW, (a[1]+d[1]*t+n[1]*u)/BH]; }), t === .5 ? [6, 5] : []));
     c.pts.forEach(p => dot(p, 8, '#fff'));
   } else if (c?.type === 'radial') {
-    const [a, b] = c.pts, R = Math.hypot((b[0]-a[0])*BW, (b[1]-a[1])*BH);
-    const ring = r => Array.from({ length: 49 }, (_, i) => [a[0] + Math.cos(i/48*6.2832)*r/BW, a[1] + Math.sin(i/48*6.2832)*r/BH]);
-    line(ring(R)); line(ring(R*(1 - (c.f ?? 50)/100)), [6, 5]); dot(b, 8, '#fff');
+    const ring = r => Array.from({ length: 49 }, (_, i) => ovalPt(c, i/48*2*Math.PI, r));
+    line(ring(1)); line(ring(1 - (c.f ?? 50)/100), [6, 5]); dot(c.pts[1], 8, '#fff'); dot(ovalPt(c, Math.PI/2), 8, '#fff');
   } else if (c?.type === 'brush') line(c.pts.length > 1 ? c.pts : [c.pts[0], c.pts[0]], [4, 4]);
   numbered(shapes()).forEach((k, i) => dot(pinOf(k), 11, i === T.shape ? '#fff' : '#000c', String(k.n)));
 };
@@ -135,6 +141,7 @@ ov.onpointerdown = e => {
   ov.setPointerCapture(e.pointerId);
   const c = m.comps[T.shape], h = c && c.type !== 'brush' ? c.pts.findIndex((p, i) => (c.type === 'linear' || i === 1) && near(p)) : -1;
   if (h >= 0) { drag = { c, h }; return; }
+  if (c?.type === 'radial' && near(ovalPt(c, Math.PI/2))) { drag = { c, side: true }; return; }
   const i = m.comps.findLastIndex(k => near(pinOf(k)));
   if (i >= 0) { T.shape = i; drag = { c: m.comps[i], from: s, orig: structuredClone(m.comps[i].pts) }; return panel(); }
   drag = { from: s, at: v, make: true };
@@ -149,6 +156,10 @@ ov.onpointermove = e => {
     drag = { c: { type: T.tool, op: T.op, r: T.size/100, pts: [drag.from, s] }, h: 1 }; shapes().push(drag.c); T.shape = shapes().length-1;
   }
   if (drag.paint) drag.c.pts.push(s);
+  else if (drag.side) { // jarak tegak lurus dari sumbu utama
+    const W = engine.base.width, H = engine.base.height, [a, b] = drag.c.pts, dx = (b[0]-a[0])*W, dy = (b[1]-a[1])*H;
+    drag.c.sq = Math.max(.1, Math.min(3, Math.abs(dx*(s[1]-a[1])*H - dy*(s[0]-a[0])*W) / (dx*dx + dy*dy || 1)));
+  }
   else if (drag.orig) drag.c.pts = drag.orig.map(p => [p[0]+s[0]-drag.from[0], p[1]+s[1]-drag.from[1]]);
   else drag.c.pts[drag.h] = s;
   changed();
@@ -237,7 +248,6 @@ TABS.Heal = () => [sec('Heal', tiles(tile(ART.heal, 'Heal', () => { T.heal = tru
 
 /* ---------- Grain ---------- */
 DEF.gsize = 25; DEF.grough = 50;
-GROUPS.Effects += ' gsize grough gcolor gunif mirror kal';
 const dots = list => art(list.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join(''));
 TABS.Effects = () => {
   const a = cur.edit.adj; a.gsize ??= DEF.gsize; a.grough ??= DEF.grough;
