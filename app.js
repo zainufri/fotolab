@@ -41,7 +41,7 @@ function histogram() {
   g.clearRect(0, 0, 256, 70); g.globalCompositeOperation = 'lighter';
   bins.forEach((b, k) => { g.fillStyle = ['#a33','#3a3','#36c'][k]; b.forEach((n, x) => { const h = Math.min(70, n/max*70); g.fillRect(x, 70-h, 1, h); }); });
 }
-function flush() { clearTimeout(saveT); if (dirty) { DB.put('photos', dirty).catch(e => alert('Gagal menyimpan: ' + e?.message)); dirty = null; } }
+function flush() { clearTimeout(saveT); if (dirty) { DB.put('photos', dirty).catch(e => alert('Couldn’t save: ' + e?.message)); dirty = null; } }
 function changed() { dirty = cur; clearTimeout(saveT); saveT = setTimeout(flush, 400); render(); }
 
 /* ---------- Kontrol UI ---------- */
@@ -51,12 +51,12 @@ function slider(key, label, min = -100, max = 100) {
   const inp = el('input', { type: 'range', min, max, value: a[key] || 0 });
   const set = v => { a[key] = v; inp.value = v; out.value = fmt(); changed(); };
   inp.oninput = () => set(+inp.value);
-  const name = el('span', { textContent: label, title: 'Klik ganda untuk reset', ondblclick: () => set(DEF[key] || 0) });
+  const name = el('span', { textContent: label, title: 'Double-click to reset', ondblclick: () => set(DEF[key] || 0) });
   return el('div', { className: 'sl' }, name, out, inp);
 }
 const sec = (title, ...kids) => el('details', { open: true }, el('summary', { textContent: title }), ...kids);
 const many = list => list.map(s => slider(...s));
-const COLORS = ['Merah','Oranye','Kuning','Hijau','Aqua','Biru','Ungu','Magenta'];
+const COLORS = ['Red','Orange','Yellow','Green','Aqua','Blue','Purple','Magenta'];
 
 function curveUI() {
   const c = el('canvas', { id: 'curve', width: 256, height: 256 }), g = c.getContext('2d');
@@ -87,7 +87,7 @@ function curveUI() {
   c.onpointerup = c.onpointercancel = () => drag = -1;
   const btns = ['rgb','r','g','b'].map(k => el('button', { textContent: k.toUpperCase(), className: k === chan ? 'on' : '', onclick: () => { chan = k; panel(); } }));
   paint();
-  return sec('Tone curve (ketuk ganda titik untuk hapus)', el('nav', {}, ...btns), c);
+  return sec('Tone curve (double-tap a point to remove)', el('nav', {}, ...btns), c);
 }
 function wheel(i, label) {
   const a = cur.edit.adj, dot = el('i'), w = el('div', { className: 'wheel' }, dot);
@@ -112,7 +112,7 @@ const TABS = {
     return [
       sec('White balance', picker('wb','Eyedropper WB'), ...many([['temp','Temp'],['tint','Tint'],['vibrance','Vibrance'],['saturation','Saturation']])),
       sec(a.bw ? 'B&W mix' : 'Color mixer (HSL)', bw, ...COLORS.map((n, i) => a.bw ? slider('bw'+i, n) : el('div', {}, el('b', { textContent: n }), slider('h'+i,'Hue'), slider('s'+i,'Saturation'), slider('l'+i,'Luminance')))),
-      sec('Point color', picker('point','Ambil warna'), ...many([['phue','Hue'],['psat','Saturation'],['plum','Luminance'],['prange','Range',0,100]])),
+      sec('Point color', picker('point','Pick color'), ...many([['phue','Hue'],['psat','Saturation'],['plum','Luminance'],['prange','Range',0,100]])),
       sec('Color grading', ...['Shadows','Midtones','Highlights','Global'].map((n, i) => wheel(i, n)))
     ];
   },
@@ -154,7 +154,7 @@ const decode = blob => createImageBitmap(blob, { imageOrientation: 'from-image' 
 function strip() {
   $('#strip').replaceChildren(...photos.map(p => el('div', { className: 'th' + (p === cur ? ' on' : ''), title: p.name, onclick: () => open(p) },
     el('img', { src: p.thumb, alt: p.name }), el('span', { textContent: p.virtual ? 'VC' : '' }))),
-    ...(cur ? [el('button', { textContent: '+ Virtual copy', onclick: virtualCopy }), el('button', { textContent: 'Hapus', onclick: remove })] : []));
+    ...(cur ? [el('button', { textContent: '+ Virtual copy', onclick: virtualCopy }), el('button', { textContent: 'Delete', onclick: remove })] : []));
 }
 async function open(p) {
   flush(); const t = ++token;
@@ -164,7 +164,7 @@ async function open(p) {
     const s = Math.min(1, (touch ? 2048 : 4096) / Math.max(bmp.width, bmp.height));
     cur = p; engine.setImage(bmp, bmp.width*s, bmp.height*s); bmp.close();
     document.body.classList.add('has'); strip(); panel(); render();
-  } catch (e) { alert('Foto tidak bisa dibuka: ' + e.message); }
+  } catch (e) { alert('Couldn’t open photo: ' + e.message); }
 }
 $('#file').onchange = async e => {
   let first;
@@ -174,7 +174,7 @@ $('#file').onchange = async e => {
       const c = el('canvas', { width: bmp.width*s, height: bmp.height*s }); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
       const p = { id: uid(), blobId: uid(), name: f.name, type: f.type, w: bmp.width, h: bmp.height, created: Date.now(), thumb: c.toDataURL('image/jpeg', .7), edit: newEdit(), albums: [], virtual: false };
       bmp.close(); await DB.put('blobs', f, p.blobId); await DB.put('photos', p); photos.push(p); first ||= p;
-    } catch (err) { alert(`Gagal mengimpor ${f.name}: ${err?.message}`); }
+    } catch (err) { alert(`Couldn’t import ${f.name}: ${err?.message}`); }
   }
   e.target.value = ''; if (first) open(first);
 };
@@ -184,7 +184,7 @@ async function virtualCopy() {
   await DB.put('photos', p); photos.push(p); open(p);
 }
 async function remove() {
-  if (!confirm(`Hapus ${cur.name}?`)) return;
+  if (!await ask(`Delete ${cur.name}?`)) return;
   const p = cur; clearTimeout(saveT); dirty = null;
   await DB.del('photos', p.id); photos = photos.filter(q => q !== p);
   if (!photos.some(q => q.blobId === p.blobId)) await DB.del('blobs', p.blobId);
@@ -193,26 +193,57 @@ async function remove() {
 }
 
 /* ---------- Ekspor resolusi penuh ---------- */
-$('#export').onclick = () => cur && $('#dlg').showModal();
-$('#dlg').onclose = async () => {
-  if ($('#dlg').returnValue !== 'ok') return;
-  $('#dlg').returnValue = '';
-  const p = cur, edit = structuredClone(p.edit), type = $('#fmt').value;
+$('#export').onclick = () => (sel.size || cur) && $('#dlg').showModal();
+async function renderFile(p, type, q, long, name) {
   let ex;
   try {
     const bmp = await decode(await DB.get('blobs', p.blobId)), c = el('canvas');
     ex = new Engine(c); ex.setImage(bmp, bmp.width, bmp.height); bmp.close();
-    ex.render(edit, makeLut(edit.curves));
-    const long = +$('#size').value, s = long ? Math.min(1, long / Math.max(c.width, c.height)) : 1;
+    ex.render(p.edit, makeLut(p.edit.curves));
+    const s = long ? Math.min(1, long / Math.max(c.width, c.height)) : 1;
     const out = el('canvas', { width: Math.round(c.width*s), height: Math.round(c.height*s) });
     out.getContext('2d').drawImage(c, 0, 0, out.width, out.height);
-    const blob = await new Promise(ok => out.toBlob(ok, type, $('#q').value / 100));
-    if (!blob) throw new Error('memori tidak cukup, perkecil ukuran');
+    const blob = await new Promise(ok => out.toBlob(ok, type, q));
+    if (!blob) throw new Error('not enough memory, choose a smaller size');
     const ext = blob.type.split('/')[1].replace('jpeg', 'jpg'); // Safari lama: WebP jatuh ke PNG
-    const a = el('a', { href: URL.createObjectURL(blob), download: p.name.replace(/\.\w+$/, '') + '-edit.' + ext });
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  } catch (e) { alert('Ekspor gagal: ' + e.message); }
-  finally { ex?.destroy(); }
+    return new File([blob], `${name}.${ext}`, { type: blob.type });
+  } finally { ex?.destroy(); }
+}
+async function download(files) {
+  for (const f of files) {
+    const a = el('a', { href: URL.createObjectURL(f), download: f.name });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    await new Promise(ok => setTimeout(ok, 500));
+  }
+}
+// HP: share sheet butuh ketukan baru, jadi tampilkan tombol setelah semua foto siap
+function shareDialog(files) {
+  const d = el('dialog', {}, el('p', { textContent: `${files.length} photos ready to save` }), el('menu', {},
+    el('button', { textContent: 'Cancel', onclick: () => d.close() }),
+    el('button', { textContent: 'Save all', className: 'on', onclick: async () => {
+      try { await navigator.share({ files }); } catch (e) { if (e.name === 'AbortError') return; await download(files); }
+      d.close();
+    } })));
+  d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+}
+let exporting = false;
+$('#dlg').onclose = async () => {
+  if ($('#dlg').returnValue !== 'ok') return;
+  $('#dlg').returnValue = '';
+  if (exporting) return;
+  exporting = true; flush();
+  const list = sel.size ? photos.filter(p => sel.has(p.id)) : [cur];
+  const type = $('#fmt').value, q = $('#q').value / 100, long = +$('#size').value;
+  const files = [], failed = [], used = new Set();
+  for (const [i, p] of list.entries()) {
+    toast(`Preparing ${i+1} of ${list.length}`);
+    const base = p.name.replace(/\.\w+$/, '') + '-edit';
+    let name = base, n = 2; while (used.has(name)) name = `${base}-${n++}`; used.add(name);
+    try { files.push(await renderFile(p, type, q, long, name)); } catch (e) { failed.push(`${p.name}: ${e.message}`); }
+  }
+  if (files.length > 1 && touch && navigator.canShare?.({ files })) shareDialog(files); else await download(files);
+  exporting = false;
+  if (failed.length) alert('Couldn’t save:\n' + failed.join('\n'));
 };
 
 /* ---------- Tombol, shortcut, init ---------- */

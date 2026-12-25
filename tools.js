@@ -42,7 +42,7 @@ function maskAlpha(m, W, H) {
     else {
       const [a, b] = k.pts.map(p => [p[0]*W, p[1]*H]);
       const gr = k.type === 'linear' ? q.createLinearGradient(...a, ...b) : q.createRadialGradient(...a, 0, ...a, Math.hypot(b[0]-a[0], b[1]-a[1]) || 1);
-      gr.addColorStop(k.type === 'linear' ? 0 : .5, '#fff'); gr.addColorStop(1, '#fff0'); q.fillStyle = gr; q.fillRect(0, 0, W, H);
+      gr.addColorStop(k.type === 'linear' ? 0 : Math.min(.99, 1 - (k.f ?? 50)/100), '#fff'); gr.addColorStop(1, '#fff0'); q.fillStyle = gr; q.fillRect(0, 0, W, H);
     }
     g.globalCompositeOperation = k.op < 0 ? 'destination-out' : 'source-over'; g.drawImage(t, 0, 0);
   }
@@ -70,7 +70,7 @@ function overlay(screen) {
   const on = cur && ['Mask', 'Heal', 'Crop'].includes(tab);
   ov.hidden = !on; if (!on) return;
   Object.assign(ov.style, { left: view.offsetLeft+'px', top: view.offsetTop+'px', width: view.offsetWidth+'px', height: view.offsetHeight+'px' });
-  const W = ov.width = view.offsetWidth, H = ov.height = view.offsetHeight;
+  const W = ov.width = view.offsetWidth * Math.min(4, window.ZOOM || 1), H = ov.height = view.offsetHeight * Math.min(4, window.ZOOM || 1);
   og.strokeStyle = '#fff'; og.lineWidth = 1.5;
   if (screen?.length) { og.beginPath(); screen.forEach(p => og.lineTo(p[0]*W, p[1]*H)); og.stroke(); }
   if (tab !== 'Crop') return;
@@ -90,7 +90,7 @@ ov.onpointerdown = e => {
     start = t; orig = { ...c }; path = i >= 0 && j >= 0 ? [cx[1-i], cy[1-j]] : 'move';
   } else if (tab === 'Heal') {
     if (e.altKey || T.picking) { T.source = s; T.offset = null; T.picking = false; return panel(); }
-    if (!T.source) return alert('Pilih sumber dulu: Alt+Click atau Pick Source.');
+    if (!T.source) return alert('Pick a source first: tap Pick source, or Alt+click.');
     T.offset ||= [T.source[0]-s[0], T.source[1]-s[1]]; path = [s]; start = [v];
   } else {
     const m = cur.edit.masks[T.mask]; if (!m) return;
@@ -132,18 +132,18 @@ delete TABS['Tahap 2'];
 TABS.Mask = () => {
   const list = cur.edit.masks, m = list[T.mask], set = (k, v) => () => { T[k] = v; panel(); };
   const add = () => { list.push({ adj: {}, comps: [], range: { type: 0, lo: 0, hi: 100, tol: 25, col: [.5,.5,.5] } }); T.mask = list.length-1; changed(); panel(); };
-  return [sec('Mask (maks. 4)', row(...list.map((_, i) => btn('M'+(i+1), set('mask', i), i === T.mask)), ...(list.length < 4 ? [btn('+ Mask', add)] : []))),
-  ...(m ? [sec('Alat', row(...['brush','linear','radial'].map(k => btn(k, set('tool', k), T.tool === k))),
-    row(btn('Add', set('op', 1), T.op > 0), btn('Subtract', set('op', -1), T.op < 0), btn('Overlay', set('show', !T.show), T.show), btn('Undo sapuan', () => { m.comps.pop(); changed(); }), btn('Hapus mask', () => { list.splice(T.mask, 1); T.mask = 0; changed(); panel(); })),
-    mini(T, 'size', 'Ukuran kuas', 1, 30, () => {})),
-  sec('Range', row(...['Tanpa','Luminance','Color'].map((n, i) => btn(n, () => { m.range.type = i; changed(); panel(); }, m.range.type === i))),
+  return [sec('Masks (max 4)', row(...list.map((_, i) => btn('M'+(i+1), set('mask', i), i === T.mask)), ...(list.length < 4 ? [btn('+ Mask', add)] : []))),
+  ...(m ? [sec('Tools', row(...['brush','linear','radial'].map(k => btn(k[0].toUpperCase()+k.slice(1), set('tool', k), T.tool === k))),
+    row(btn('Add', set('op', 1), T.op > 0), btn('Subtract', set('op', -1), T.op < 0), btn('Overlay', set('show', !T.show), T.show), btn('Undo stroke', () => { m.comps.pop(); changed(); }), btn('Delete mask', () => { list.splice(T.mask, 1); T.mask = 0; changed(); panel(); })),
+    mini(T, 'size', 'Brush size', 1, 30, () => {})),
+  sec('Range', row(...['None','Luminance','Color'].map((n, i) => btn(n, () => { m.range.type = i; changed(); panel(); }, m.range.type === i))),
     ...(m.range.type === 1 ? [mini(m.range, 'lo', 'Min', 0, 100), mini(m.range, 'hi', 'Max', 0, 100)] : []),
-    ...(m.range.type === 2 ? [btn('Ambil warna', () => { T.colorPick = true; panel(); }, T.colorPick), mini(m.range, 'tol', 'Toleransi', 1, 100)] : [])),
-  sec('Penyesuaian lokal', ...['exposure','contrast','highlights','shadows','temp','tint','saturation','clarity'].map(k => mini(m.adj, k, k, -100, 100)))] : [])];
+    ...(m.range.type === 2 ? [btn('Pick color', () => { T.colorPick = true; panel(); }, T.colorPick), mini(m.range, 'tol', 'Tolerance', 1, 100)] : [])),
+  sec('Local adjustments', ...['exposure','contrast','highlights','shadows','temp','tint','saturation','clarity'].map(k => mini(m.adj, k, k[0].toUpperCase()+k.slice(1), -100, 100)))] : [])];
 };
 TABS.Heal = () => [sec('Heal / Clone', row(btn('Heal', () => { T.heal = true; panel(); }, T.heal), btn('Clone', () => { T.heal = false; panel(); }, !T.heal),
-  btn('Pick Source', () => { T.picking = true; panel(); }, T.picking), btn('Undo', () => { cur.edit.heals.pop(); changed(); }), btn('Hapus semua', () => { cur.edit.heals = []; changed(); })),
-  mini(T, 'size', 'Ukuran kuas', 1, 30, () => {}), el('p', { textContent: T.source ? 'Sumber siap. Sapukan di area tujuan.' : 'Alt+Click atau Pick Source.' }))];
+  btn('Pick source', () => { T.picking = true; panel(); }, T.picking), btn('Undo', () => { cur.edit.heals.pop(); changed(); }), btn('Delete all', () => { cur.edit.heals = []; changed(); })),
+  mini(T, 'size', 'Brush size', 1, 30, () => {}), el('p', { textContent: T.source ? 'Source ready. Brush over the area to fix.' : 'Tap Pick source, then tap the area to copy from.' }))];
 TABS.Crop = () => {
   const c = getCrop(), W = engine.base.width, H = engine.base.height;
   const ratio = r => () => {
@@ -151,10 +151,10 @@ TABS.Crop = () => {
     if (r) { const k = c.turn & 1 ? 1/r : r; let w = 1, h = W/(H*k); if (h > 1) { h = 1; w = H*k/W; } Object.assign(c, { w, h, x: (1-w)/2, y: (1-h)/2 }); }
     changed(); panel();
   };
-  return [sec('Rasio', row(...[['Free',0],['1:1',1],['4:5',.8],['16:9',16/9],['2:3',2/3]].map(([n, r]) => btn(n, ratio(r), T.ratio === r)),
-    btn('Custom', () => { const [a, b] = (prompt('Rasio lebar:tinggi', '3:2') || '').split(':').map(Number); if (a > 0 && b > 0) ratio(a/b)(); }))),
-  sec('Rotasi', mini(c, 'angle', 'Straighten (°)', -45, 45), row(btn('Putar 90°', () => { c.turn = (c.turn+1) % 4; T.ratio = 0; changed(); panel(); }), btn('Reset crop', () => { cur.edit.crop = null; T.ratio = 0; changed(); panel(); }))),
-  sec('Overlay', row(...['thirds','grid','golden'].map(g => btn(g, () => { T.guide = g; panel(); }, T.guide === g))))];
+  return [sec('Ratio', row(...[['Free',0],['1:1',1],['4:5',.8],['16:9',16/9],['2:3',2/3]].map(([n, r]) => btn(n, ratio(r), T.ratio === r)),
+    btn('Custom', async () => { const [a, b] = (await ask('Width:height ratio', '3:2') || '').split(':').map(Number); if (a > 0 && b > 0) ratio(a/b)(); }))),
+  sec('Rotation', mini(c, 'angle', 'Straighten (°)', -45, 45), row(btn('Rotate 90°', () => { c.turn = (c.turn+1) % 4; T.ratio = 0; changed(); panel(); }), btn('Reset crop', () => { cur.edit.crop = null; T.ratio = 0; changed(); panel(); }))),
+  sec('Overlay', row(...['thirds','grid','golden'].map(g => btn(g[0].toUpperCase()+g.slice(1), () => { T.guide = g; panel(); }, T.guide === g))))];
 };
 const baseShown = shown; // tab Crop menampilkan frame penuh
 shown = () => { const e = baseShown(); return tab === 'Crop' && e.crop ? { ...e, crop: { ...e.crop, x: 0, y: 0, w: 1, h: 1 } } : e; };

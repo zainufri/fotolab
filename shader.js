@@ -1,6 +1,6 @@
 // Engine WebGL: satu fragment shader, non-destructive.
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}`;
-const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange'.split(' ');
+const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange'.split(' ');
 const FS = `precision highp float;varying vec2 v;uniform sampler2D img,lut;uniform vec2 res;uniform float px;
 uniform float ${FLOATS};uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
 const vec3 W=vec3(.2126,.7152,.0722);
@@ -13,6 +13,21 @@ vec3 S(vec2 u){return texture2D(img,u).rgb;}
 vec3 blur(vec2 u,float r){vec2 d=r*px/res;vec3 s=S(u)*4.;
  for(int i=0;i<8;i++){float a=float(i)*.7854;s+=S(u+vec2(cos(a),sin(a))*d*(mod(float(i),2.)<.5?1.:.6));}return s/12.;}
 float hw(float h,float c){float d=abs(h-c);return max(0.,1.-min(d,360.-d)/45.);}
+float hash12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+// nilai terpusat di 0: uniform, atau Gaussian (Box-Muller) dengan simpangan setara
+float cell(vec2 p){float a=hash12(p);if(gunif>0.)return(a-.5)*2.;
+ return sqrt(-2.*log(max(a,1e-4)))*cos(6.2831853*hash12(p+vec2(37.2,11.7)))*.577;}
+float valueNoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);
+ return mix(mix(cell(i),cell(i+vec2(1,0)),u.x),mix(cell(i+vec2(0,1)),cell(i+vec2(1,1)),u.x),u.y);}
+vec3 applyFilmGrain(vec3 color,vec2 uv,vec2 rs,float amount,float size,float roughness){
+ if(amount<=0.)return color;
+ vec2 coord=uv*rs*mix(1.,.25,size);
+ vec3 grain=vec3(mix(valueNoise(coord),cell(coord),roughness));
+ if(gcolor>0.){vec2 g=coord+vec2(19.1,73.4),b=coord+vec2(53.7,5.3);
+  grain.g=mix(valueNoise(g),cell(g),roughness);grain.b=mix(valueNoise(b),cell(b),roughness);}
+ float mid=1.-pow(abs(dot(color,W)-.5)*2.,2.);
+ return clamp(color+grain*amount*.18*mix(.35,1.,clamp(mid,0.,1.)),0.,1.);
+}
 void main(){
  vec2 t0=turn<.5?v:turn<1.5?vec2(v.y,1.-v.x):turn<2.5?1.-v:vec2(1.-v.y,v.x);
  vec2 p=(crop.xy+t0*crop.zw-.5)*vec2(A,1)-vec2(offx,-offy)*.5;
@@ -71,7 +86,7 @@ void main(){
  vec4 gw=vec4(sw,max(0.,1.-sw-hl),hl,1);
  for(int i=0;i<4;i++){vec3 q=hue(grade[i].x);float w=i==0?gw.x:i==1?gw.y:i==2?gw.z:gw.w;c+=((q-L(q))*grade[i].y*.3+grade[i].z*.2)*w;}
  c*=1.+vignette*smoothstep(.25,.75,length(v-.5));
- if(grain>0.){float n=fract(sin(dot(floor(v*res/(px*1.5)),vec2(12.9898,78.233)))*43758.5453);c+=(n-.5)*grain*.2;}
+ c=applyFilmGrain(clamp(c,0.,1.),v,res/px,grain,gsize,grough);
  gl_FragColor=vec4(clamp(c,0.,1.),1);
 }`;
 
@@ -141,7 +156,7 @@ class Engine {
     g.uniform3fv(this.u('mc'), each(m => m.range.col));
   }
   render(edit, lut) {
-    const g = this.gl, a = edit.adj, v = k => (a[k] || 0) / 100;
+    const g = this.gl, a = edit.adj, v = k => (a[k] ?? DEF[k] ?? 0) / 100;
     this.prepare(edit); g.activeTexture(g.TEXTURE1);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 256, 1, 0, g.RGBA, g.UNSIGNED_BYTE, lut);
     FLOATS.forEach(k => g.uniform1f(this.u(k), v(k)));

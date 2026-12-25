@@ -29,17 +29,17 @@ const restore = s => { Object.assign(cur.edit, structuredClone(s)); baseChanged(
 function choose(title) {
   return new Promise(ok => {
     const d = el('dialog', {}, el('b', { textContent: title }), ...Object.keys(GROUPS).map(k => el('label', {}, el('span', {}, el('input', { type: 'checkbox', value: k, checked: !['Masks','Heals','Crop'].includes(k) }), ' '+k))));
-    d.append(row(btn('Batal', () => d.close()), btn('OK', () => d.close('ok'))));
+    d.append(row(btn('Cancel', () => d.close()), btn('OK', () => d.close('ok'))));
     d.onclose = () => { ok(d.returnValue ? [...d.querySelectorAll(':checked')].map(i => i.value) : null); d.remove(); };
     document.body.append(d); d.showModal();
   });
 }
-async function copySettings() { const g = cur && await choose('Salin pengaturan'); if (g) clip = extract(cur.edit, g); }
+async function copySettings() { const g = cur && await choose('Copy settings'); if (g) clip = extract(cur.edit, g); }
 async function paste() { if (cur && clip) { await applyTo(cur, clip, 'Paste'); render(); panel(); } }
 async function sync() {
   const targets = photos.filter(p => sel.has(p.id) && p !== cur);
-  if (!cur || !targets.length) return alert('Pilih foto tujuan dulu (tombol Pilih atau Ctrl/⌘+klik).');
-  const g = await choose(`Sync ke ${targets.length} foto`); if (!g) return;
+  if (!cur || !targets.length) return alert('Select target photos first (tick them or Ctrl/⌘+click).');
+  const g = await choose(`Sync to ${targets.length} photos`); if (!g) return;
   const c = extract(cur.edit, g); for (const p of targets) await applyTo(p, c, 'Sync');
 }
 
@@ -55,8 +55,8 @@ function mark(k, v) {
 }
 strip = () => {
   const pickOf = (key, opts) => el('select', { onchange: e => { filter[key] = key === 'star' ? +e.target.value : e.target.value; strip(); } }, ...opts.map(([v, t]) => el('option', { value: v, textContent: t, selected: String(filter[key]) === String(v) })));
-  const bar = el('div', { id: 'filter' }, pickOf('flag', [['','Semua flag'],['P','Pick'],['X','Reject'],['U','Unflagged']]),
-    pickOf('star', [0,1,2,3,4,5].map(n => [n, '★ ≥ '+n])), pickOf('color', [['','Semua warna'],['6','Merah'],['7','Kuning'],['8','Hijau'],['9','Biru']]));
+  const bar = el('div', { id: 'filter' }, pickOf('flag', [['','All flags'],['P','Pick'],['X','Reject'],['U','Unflagged']]),
+    pickOf('star', [0,1,2,3,4,5].map(n => [n, '★ ≥ '+n])), pickOf('color', [['','All colors'],['6','Red'],['7','Yellow'],['8','Green'],['9','Blue']]));
   $('#strip').replaceChildren(bar, ...visible().map(p => {
     const t = el('div', { className: 'th' + (p === cur ? ' on' : '') + (sel.has(p.id) ? ' sel' : ''), title: p.name, onclick: e => {
       if (selecting || e.ctrlKey || e.metaKey) { sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); strip(); } else open(p);
@@ -72,8 +72,8 @@ async function thumbOfEdit(p) {
 }
 async function compare() {
   const other = photos.find(p => sel.has(p.id) && p !== cur) || visible()[visible().indexOf(cur)+1];
-  if (!cur || !other) return alert('Pilih satu foto lain untuk dibandingkan.');
-  const d = el('dialog', { className: 'cmp' }, el('div', {}, ...await Promise.all([cur, other].map(async p => el('img', { src: await thumbOfEdit(p) })))), btn('Tutup', () => d.close()));
+  if (!cur || !other) return alert('Select another photo to compare.');
+  const d = el('dialog', { className: 'cmp' }, el('div', {}, ...await Promise.all([cur, other].map(async p => el('img', { src: await thumbOfEdit(p) })))), btn('Close', () => d.close()));
   d.onclose = () => d.remove(); document.body.append(d); d.showModal();
 }
 const cullUI = () => $('#cull').replaceChildren(
@@ -81,9 +81,9 @@ const cullUI = () => $('#cull').replaceChildren(
   ...[0,1,2,3,4,5].map(n => btn(n ? n+'★' : '0★', () => mark('rating', n))),
   ...Object.entries(HEX).map(([k, c]) => { const b = btn('●', () => mark('color', cur?.color === k ? '' : k)); b.style.color = c; return b; }),
   btn('Auto-advance', () => { autoBtn = !autoBtn; cullUI(); }, autoBtn || caps),
-  btn('Pilih', () => { selecting = !selecting; if (!selecting) sel.clear(); cullUI(); strip(); }, selecting),
+  btn('Select', () => { selecting = !selecting; if (!selecting) sel.clear(); cullUI(); strip(); }, selecting),
   btn('Compare', compare), btn('Copy', copySettings), btn('Paste', paste), btn('Sync', sync),
-  btn('Virtual copy', () => cur && virtualCopy()), btn('Hapus', () => cur && remove()));
+  btn('Virtual copy', () => cur && virtualCopy()), btn('Delete', () => cur && remove()));
 
 /* ---------- Panel kiri: album, preset, snapshot, history ---------- */
 async function toggleAlbum(a) {
@@ -98,25 +98,25 @@ function leftUI() {
     try {
       const j = JSON.parse(await file.files[0].text()); if (!j.name || !j.data?.adj || !j.data?.other) throw 0;
       await addPreset({ name: j.name, data: j.data });
-    } catch { alert('File preset tidak valid.'); }
+    } catch { alert('Invalid preset file.'); }
   } });
   const exportPreset = p => { const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ name: p.name, data: p.data })], { type: 'application/json' })), download: p.name+'.json' }); a.click(); };
-  const del = (store, list, x) => btn('×', async () => { if (!confirm(`Hapus ${x.name}?`)) return; await DB.del(store, x.id); list.splice(list.indexOf(x), 1); if (album === x.id) album = null; strip(); leftUI(); });
+  const del = (store, list, x) => btn('×', async () => { if (!await ask(`Delete ${x.name}?`)) return; await DB.del(store, x.id); list.splice(list.indexOf(x), 1); if (album === x.id) album = null; strip(); leftUI(); });
   const snaps = cur?.edit.snapshots || [];
   $('#left').replaceChildren(
-    sec('Album', btn('Semua foto', () => { album = null; strip(); leftUI(); }, !album),
+    sec('Album', btn('All photos', () => { album = null; strip(); leftUI(); }, !album),
       ...albums.map(a => row(btn(a.name, () => { album = a.id; strip(); leftUI(); }, album === a.id), btn(cur?.albums.includes(a.id) ? '−' : '+', () => toggleAlbum(a)), del('albums', albums, a))),
-      btn('+ Album', async () => { const name = prompt('Nama album'); if (!name) return; const a = { id: uid(), name }; await DB.put('albums', a); albums.push(a); leftUI(); })),
+      btn('+ Album', async () => { const name = await ask('Album name', ''); if (!name) return; const a = { id: uid(), name }; await DB.put('albums', a); albums.push(a); leftUI(); })),
     sec('Preset', ...presets.map(p => row(btn(p.name, async () => { if (cur) { await applyTo(cur, p.data, 'Preset '+p.name); render(); panel(); } }), btn('⤓', () => exportPreset(p)), del('presets', presets, p))),
-      row(btn('Simpan', async () => { const g = cur && await choose('Simpan preset'), name = g && prompt('Nama preset'); if (name) addPreset({ name, data: extract(cur.edit, g) }); }), btn('Impor', () => file.click())), file),
+      row(btn('Save', async () => { const g = cur && await choose('Save preset'), name = g && await ask('Preset name', ''); if (name) addPreset({ name, data: extract(cur.edit, g) }); }), btn('Import', () => file.click())), file),
     sec('Snapshot', ...snaps.map((s, i) => row(btn(s.name, () => restore(s.s)), btn('×', () => { snaps.splice(i, 1); baseChanged(); leftUI(); }))),
-      btn('+ Snapshot', () => { const name = cur && prompt('Nama snapshot'); if (name) { snaps.push({ name, s: core(cur.edit) }); baseChanged(); leftUI(); } })),
+      btn('+ Snapshot', async () => { const name = cur && await ask('Snapshot name', ''); if (name) { snaps.push({ name, s: core(cur.edit) }); baseChanged(); leftUI(); } })),
     sec('History', ...[...cur?.edit.history || []].reverse().map(h => btn(`${new Date(h.t).toLocaleTimeString()} · ${h.label}`, () => restore(h.s)))));
 }
 const basePanel = panel;
 panel = () => { basePanel(); leftUI(); render(); };
 const baseOpen = open;
-open = async p => { T.source = T.offset = null; T.mask = 0; await baseOpen(p); if (cur === p && !p.edit.history.length) record(p, 'Awal'); };
+open = async p => { T.source = T.offset = null; T.mask = 0; await baseOpen(p); if (cur === p && !p.edit.history.length) record(p, 'Original'); };
 addEventListener('keydown', e => {
   const c = e.getModifierState?.('CapsLock'); if (c !== caps) { caps = c; cullUI(); }
   if (e.target.matches('input:not([type=range]),select') || document.querySelector('dialog[open]')) return;

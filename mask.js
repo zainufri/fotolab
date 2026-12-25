@@ -1,0 +1,157 @@
+// Masking ala Lightroom (pin + titik tarik) dan panel visual untuk Mask, Crop, Heal
+T.shape = -1;
+const art = (body, vb = '0 0 40 30') => `<svg class="art" viewBox="${vb}" aria-hidden="true">${body}</svg>`;
+const ico = d => art(`<path d="${d}"/>`, '0 0 24 24');
+const ART = {
+  brush: art('<path d="M5 24C10 10 18 26 24 16"/><path d="M24 16L34 4"/>'),
+  linear: art('<path d="M3 7h34"/><path d="M3 15h34" stroke-dasharray="4 3"/><path d="M3 23h34" opacity=".35"/>'),
+  radial: art('<ellipse cx="20" cy="15" rx="16" ry="12"/><ellipse cx="20" cy="15" rx="8" ry="6" stroke-dasharray="3 3"/><circle cx="20" cy="15" r="1"/>'),
+  add: ico('M12 5v14M5 12h14'), sub: ico('M5 12h14'), eye: ico('M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6'),
+  undo: ico('M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6'), trash: ico('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'),
+  rotate: ico('M20 12a8 8 0 1 1-3-6M17 2v4h-4'), heal: ico('M4 15L15 4l5 5L9 20zM10 10l4 4'),
+  clone: ico('M9 9h11v11H9zM5 15V4h11'), target: ico('M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14M12 1v6M12 17v6M1 12h6M17 12h6')
+};
+function tile(icon, label, fn, on) {
+  const b = btn('', fn, on); b.classList.add('tile'); b.innerHTML = icon + `<span>${label}</span>`; b.ariaLabel = label; return b;
+}
+const tiles = (...k) => el('div', { className: 'tiles' }, ...k);
+const note = t => el('p', { className: 'note', textContent: t });
+
+TABS.Mask = () => {
+  const list = cur.edit.masks, m = list[T.mask];
+  const add = () => { list.push({ adj: {}, comps: [], range: { type: 0, lo: 0, hi: 100, tol: 25, col: [.5,.5,.5] } }); T.mask = list.length-1; T.shape = -1; changed(); panel(); };
+  const masks = sec('Masks', tiles(...list.map((_, i) => tile(ART.radial, 'Mask ' + (i+1), () => { T.mask = i; T.shape = -1; panel(); }, i === T.mask)), ...(list.length < 4 ? [tile(ART.add, 'New', add)] : [])));
+  if (!m) return [masks, note('Tap New to create a mask.')];
+  if (!m.comps[T.shape]) T.shape = -1;
+  const k = m.comps[T.shape], redraw = () => { changed(); panel(); };
+  const mode = op => () => { T.op = op; if (k) k.op = op; redraw(); };
+  const op = k ? k.op : T.op;
+  return [masks,
+    sec('Draw', tiles(...['brush','linear','radial'].map(t => tile(ART[t], t[0].toUpperCase()+t.slice(1), () => { T.tool = t; T.shape = -1; panel(); }, T.tool === t))),
+      note({ brush: 'Paint on the photo.', linear: 'Drag on the photo from strong to faded.', radial: 'Drag from the center outward.' }[T.tool]),
+      ...(T.tool === 'brush' && !k ? [mini(T, 'size', 'Brush size', 1, 30, () => {})] : [])),
+    sec('Shapes', tiles(tile(ART.add, 'Add', mode(1), op > 0), tile(ART.sub, 'Subtract', mode(-1), op < 0)),
+      tiles(...m.comps.map((c, i) => tile(ART[c.type], (c.op < 0 ? '− ' : '+ ') + (i+1), () => { T.shape = i; panel(); }, i === T.shape))),
+      ...(k?.type === 'radial' ? [mini({ get f() { return k.f ?? 50; }, set f(v) { k.f = v; } }, 'f', 'Feather', 0, 100)] : []),
+      ...(k?.type === 'brush' ? [mini({ get s() { return Math.round(k.r*100); }, set s(v) { k.r = v/100; } }, 's', 'Brush size', 1, 30)] : []),
+      tiles(tile(ART.eye, 'Overlay', () => { T.show = !T.show; panel(); }, T.show),
+        tile(ART.undo, 'Undo', () => { m.comps.pop(); T.shape = -1; redraw(); }),
+        ...(k ? [tile(ART.trash, 'Shape', () => { m.comps.splice(T.shape, 1); T.shape = -1; redraw(); })] : []),
+        tile(ART.trash, 'Mask', () => { list.splice(T.mask, 1); T.mask = 0; T.shape = -1; redraw(); }))),
+    sec('Adjust this area', ...['exposure','contrast','highlights','shadows','temp','tint','saturation','clarity'].map(a => mini(m.adj, a, a[0].toUpperCase()+a.slice(1), -100, 100))),
+    sec('Limit by', tiles(...['None','Luminance','Color'].map((n, i) => btn(n, () => { m.range.type = i; redraw(); }, m.range.type === i))),
+      ...(m.range.type === 1 ? [mini(m.range, 'lo', 'Min', 0, 100), mini(m.range, 'hi', 'Max', 0, 100)] : []),
+      ...(m.range.type === 2 ? [btn('Pick color', () => { T.colorPick = true; panel(); }, T.colorPick), mini(m.range, 'tol', 'Tolerance', 1, 100)] : []))];
+};
+
+/* ---------- Pin & titik tarik di atas foto ---------- */
+function toScr(s) { // kebalikan toSrc (Newton)
+  let [x, y] = s;
+  for (let i = 0; i < 8; i++) {
+    const h = 1e-3, f = toSrc([x, y]), a = toSrc([x+h, y]), b = toSrc([x, y+h]);
+    const ex = s[0]-f[0], ey = s[1]-f[1], p = (a[0]-f[0])/h, q = (b[0]-f[0])/h, r = (a[1]-f[1])/h, t = (b[1]-f[1])/h, D = p*t - q*r || 1;
+    x += (ex*t - q*ey)/D; y += (p*ey - ex*r)/D;
+  }
+  return [x, y];
+}
+const pinOf = c => c.type === 'linear' ? [(c.pts[0][0]+c.pts[1][0])/2, (c.pts[0][1]+c.pts[1][1])/2] : c.pts[0];
+const shapes = () => cur.edit.masks[T.mask]?.comps || [];
+const baseOverlay = overlay;
+overlay = screen => {
+  baseOverlay(screen);
+  if (!cur || tab !== 'Mask') return;
+  const W = ov.width, H = ov.height, BW = engine.base.width, BH = engine.base.height;
+  const line = (pts, dash = []) => { // titik dalam koordinat sumber
+    for (const [c, w] of [['#000a', 3.5], ['#fff', 1.5]]) { og.strokeStyle = c; og.lineWidth = w; og.setLineDash(dash); og.beginPath(); pts.map(toScr).forEach(p => og.lineTo(p[0]*W, p[1]*H)); og.stroke(); }
+    og.setLineDash([]);
+  };
+  const dot = (s, r, fill, text) => {
+    const [x, y] = toScr(s); og.beginPath(); og.arc(x*W, y*H, r, 0, 7); og.fillStyle = fill; og.fill(); og.lineWidth = 2; og.strokeStyle = fill === '#fff' ? '#000' : '#fff'; og.stroke();
+    if (text) { og.fillStyle = fill === '#fff' ? '#000' : '#fff'; og.font = '600 11px system-ui'; og.textAlign = 'center'; og.textBaseline = 'middle'; og.fillText(text, x*W, y*H); }
+  };
+  const c = shapes()[T.shape];
+  if (c?.type === 'linear') {
+    const [a, b] = c.pts.map(p => [p[0]*BW, p[1]*BH]), d = [b[0]-a[0], b[1]-a[1]], len = Math.hypot(...d) || 1, n = [-d[1]/len, d[0]/len], L = BW + BH;
+    [0, .5, 1].forEach(t => line(Array.from({ length: 21 }, (_, i) => { const u = (i/10 - 1)*L*.6; return [(a[0]+d[0]*t+n[0]*u)/BW, (a[1]+d[1]*t+n[1]*u)/BH]; }), t === .5 ? [6, 5] : []));
+    c.pts.forEach(p => dot(p, 8, '#fff'));
+  } else if (c?.type === 'radial') {
+    const [a, b] = c.pts, R = Math.hypot((b[0]-a[0])*BW, (b[1]-a[1])*BH);
+    const ring = r => Array.from({ length: 49 }, (_, i) => [a[0] + Math.cos(i/48*6.2832)*r/BW, a[1] + Math.sin(i/48*6.2832)*r/BH]);
+    line(ring(R)); line(ring(R*(1 - (c.f ?? 50)/100)), [6, 5]); dot(b, 8, '#fff');
+  } else if (c?.type === 'brush') line(c.pts.length > 1 ? c.pts : [c.pts[0], c.pts[0]], [4, 4]);
+  shapes().forEach((k, i) => dot(pinOf(k), 11, i === T.shape ? '#fff' : '#000c', String(i+1)));
+};
+
+let drag = null;
+const baseDown = ov.onpointerdown, baseMove = ov.onpointermove, baseUp = ov.onpointerup;
+ov.onpointerdown = e => {
+  if (tab !== 'Mask' || T.colorPick) return baseDown(e);
+  const m = cur.edit.masks[T.mask]; if (!m) return toast('Create a mask first');
+  const v = at(e), s = toSrc(v), box = ov.getBoundingClientRect();
+  const near = p => { const q = toScr(p); return Math.hypot((q[0]-v[0])*box.width, (q[1]-v[1])*box.height) < 20; };
+  ov.setPointerCapture(e.pointerId);
+  const c = m.comps[T.shape], h = c && c.type !== 'brush' ? c.pts.findIndex((p, i) => (c.type === 'linear' || i === 1) && near(p)) : -1;
+  if (h >= 0) { drag = { c, h }; return; }
+  const i = m.comps.findLastIndex(k => near(pinOf(k)));
+  if (i >= 0) { T.shape = i; drag = { c: m.comps[i], from: s, orig: structuredClone(m.comps[i].pts) }; return panel(); }
+  drag = { from: s, at: v, make: true };
+  if (T.tool === 'brush') { drag = { c: { type: 'brush', op: T.op, r: T.size/100, pts: [s] }, paint: true }; m.comps.push(drag.c); T.shape = -1; changed(); }
+};
+ov.onpointermove = e => {
+  if (tab !== 'Mask') return baseMove(e);
+  if (!drag) return;
+  const v = at(e), s = toSrc(v);
+  if (drag.make) {
+    if (Math.hypot(v[0]-drag.at[0], v[1]-drag.at[1]) < .02) return;
+    drag = { c: { type: T.tool, op: T.op, r: T.size/100, pts: [drag.from, s] }, h: 1 }; shapes().push(drag.c); T.shape = shapes().length-1;
+  }
+  if (drag.paint) drag.c.pts.push(s);
+  else if (drag.orig) drag.c.pts = drag.orig.map(p => [p[0]+s[0]-drag.from[0], p[1]+s[1]-drag.from[1]]);
+  else drag.c.pts[drag.h] = s;
+  changed();
+};
+ov.onpointerup = ov.onpointercancel = e => {
+  if (tab !== 'Mask') return baseUp(e);
+  if (drag?.paint) T.shape = shapes().indexOf(drag.c);
+  if (drag?.c) { changed(); panel(); }
+  drag = null;
+};
+
+/* ---------- Crop & Heal visual ---------- */
+const box = (w, h, dash) => art(`<rect x="${20-w/2}" y="${15-h/2}" width="${w}" height="${h}" rx="2"${dash ? ' stroke-dasharray="4 3"' : ''}/>`);
+const guide = f => art('<rect x="2" y="2" width="36" height="26"/>' + f.map(t => `<path d="M${2+36*t} 2v26M2 ${2+26*t}h36"/>`).join(''));
+TABS.Crop = () => {
+  const c = getCrop(), W = engine.base.width, H = engine.base.height;
+  const ratio = r => () => {
+    T.ratio = r;
+    if (r) { const k = c.turn & 1 ? 1/r : r; let w = 1, h = W/(H*k); if (h > 1) { h = 1; w = H*k/W; } Object.assign(c, { w, h, x: (1-w)/2, y: (1-h)/2 }); }
+    changed(); panel();
+  };
+  const custom = async () => { const [a, b] = (await ask('Width:height ratio', '3:2') || '').split(':').map(Number); if (a > 0 && b > 0) ratio(a/b)(); };
+  return [sec('Ratio', tiles(tile(box(34, 24, true), 'Free', ratio(0), T.ratio === 0), ...[['1:1', 1, 24, 24], ['4:5', .8, 21, 26], ['16:9', 16/9, 36, 20], ['2:3', 2/3, 18, 27]].map(([n, r, w, h]) => tile(box(w, h), n, ratio(r), T.ratio === r)),
+      tile(art('<path d="M8 8h24M8 22h24"/><circle cx="16" cy="8" r="3"/><circle cx="26" cy="22" r="3"/>'), 'Custom', custom))),
+    sec('Rotate', mini(c, 'angle', 'Straighten (°)', -45, 45), tiles(tile(ART.rotate, '90°', () => { c.turn = (c.turn+1) % 4; T.ratio = 0; changed(); panel(); }), tile(ART.undo, 'Reset', () => { cur.edit.crop = null; T.ratio = 0; changed(); panel(); }))),
+    sec('Grid', tiles(...[['thirds', [1/3, 2/3]], ['grid', [.2, .4, .6, .8]], ['golden', [.382, .618]]].map(([g, f]) => tile(guide(f), g[0].toUpperCase()+g.slice(1), () => { T.guide = g; panel(); }, T.guide === g))))];
+};
+TABS.Heal = () => [sec('Heal', tiles(tile(ART.heal, 'Heal', () => { T.heal = true; panel(); }, T.heal), tile(ART.clone, 'Clone', () => { T.heal = false; panel(); }, !T.heal)),
+  tiles(tile(ART.target, 'Source', () => { T.picking = true; panel(); }, T.picking), tile(ART.undo, 'Undo', () => { cur.edit.heals.pop(); changed(); }), tile(ART.trash, 'All', () => { cur.edit.heals = []; changed(); })),
+  mini(T, 'size', 'Brush size', 1, 30, () => {}), note(T.source ? 'Brush over the area to fix.' : 'Tap Source, then tap a clean area of the photo.'))];
+
+/* ---------- Grain ---------- */
+DEF.gsize = 25; DEF.grough = 50;
+GROUPS.Effects += ' gsize grough gcolor gunif';
+const dots = list => art(list.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join(''));
+TABS.Effects = () => {
+  const a = cur.edit.adj; a.gsize ??= DEF.gsize; a.grough ??= DEF.grough;
+  const range = el('input', { type: 'range', min: 0, max: 400, step: .1, value: a.grain || 0, ariaLabel: 'Grain amount' });
+  const num = el('input', { type: 'number', min: 0, max: 400, step: .1, value: a.grain || 0, ariaLabel: 'Grain amount (%)' });
+  const set = (v, from) => { a.grain = Math.round(Math.min(400, Math.max(0, +v || 0))*10)/10; if (from !== range) range.value = a.grain; if (from !== num) num.value = a.grain; changed(); };
+  range.oninput = () => set(range.value, range); num.oninput = () => set(num.value, num);
+  const mono = el('input', { type: 'checkbox', checked: !a.gcolor, onchange: () => { a.gcolor = mono.checked ? 0 : 100; changed(); } });
+  const dist = (n, v, pts) => tile(dots(pts), n, () => { a.gunif = v; changed(); panel(); }, !!a.gunif === !!v);
+  return [sec('Effects', ...many([['texture','Texture'],['clarity','Clarity'],['dehaze','Dehaze'],['vignette','Vignette']])),
+    sec('Grain', el('div', { className: 'sl' }, el('span', { textContent: 'Amount (%)' }), num, range), slider('gsize', 'Size', 0, 100), slider('grough', 'Roughness', 0, 100),
+      el('p', { className: 'note', textContent: 'Distribution' }),
+      tiles(dist('Gaussian', 0, [[20,15,3],[15,12,2],[25,17,2],[18,20,1.5],[24,9,1.5],[9,18,1],[31,13,1]]), dist('Uniform', 100, [[7,8,2],[20,8,2],[33,8,2],[7,22,2],[20,22,2],[33,22,2]])),
+      el('label', { className: 'check' }, mono, ' Monochromatic'))];
+};
