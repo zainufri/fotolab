@@ -25,8 +25,8 @@ Dibuat dengan HTML, CSS, dan JavaScript murni, tanpa framework dan tanpa proses 
 - Buka satu klip `.mp4`, `.mov`, atau `.webm` (tombol **Video** atau seret ke jendela). Dukungan codec mengikuti browser
 - Semua penyesuaian warna, LUT, efek, crop, perspektif, serta mask linear/radial berjalan per frame
 - Retouch dan mask kuas tidak tersedia untuk video
-- Bar pemutaran dengan timeline, trim In/Out, dan mute. Export MP4 atau WebM (tergantung browser) lewat MediaRecorder, berjalan seukuran durasi klip
-- Klip dan gradingnya tidak disimpan. Simpan preset kalau mau memakai lagi tampilannya
+- Bar pemutaran dengan timeline, trim dengan pegangan awal/akhir yang diseret di timeline (atau tombol In/Out), dan mute. Export MP4 atau WebM (tergantung browser) lewat MediaRecorder, berjalan seukuran durasi klip
+- Klip, grading, trim, dan posisi terakhir disimpan otomatis di perangkat (satu video). Tombol Close menghapus simpanan tersebut
 - Pintasan: `Spasi` putar/jeda, `←`/`→` geser satu frame (`Shift` satu detik), `I`/`O` trim, `M` mute, `J` peringatan clipping
 
 **Alur kerja**

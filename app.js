@@ -270,7 +270,7 @@ addEventListener('DOMContentLoaded', async () => {
     engine = new Engine(view);
     photos = (await DB.all('photos')).sort((a, b) => a.created - b.created);
   } catch (e) { return alert(e.message); }
-  strip(); panel(); if (photos.length) open(photos.at(-1));
+  strip(); panel(); startSession();
   navigator.storage?.persist?.();
   const sw = navigator.serviceWorker;
   if (sw?.controller) sw.addEventListener('controllerchange', () => { flush(); location.reload(); }, { once: true }); // versi baru langsung dipakai

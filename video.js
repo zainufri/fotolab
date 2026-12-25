@@ -64,9 +64,30 @@ const inBtn = vbtn('vin', 'Set trim start (I)', 'In', () => setTrim('in'));
 const outBtn = vbtn('vout', 'Set trim end (O)', 'Out', () => setTrim('out'));
 const trimReset = vbtn('vtrimx', 'Clear trim', ico('M6 6l12 12M18 6L6 18'), () => { vid.in = 0; vid.out = vid.el.duration; syncTrim(); });
 const closeBtn = vbtn('vclose', 'Close video', 'Close', askClose);
+// Pegangan awal/akhir di timeline: diseret (atau panah kiri/kanan) untuk memangkas
+function trimHandle(side, label) {
+  const h = el('div', { id: 'vh-' + side, className: 'vh', tabIndex: 0, role: 'slider', ariaLabel: label });
+  let grab = null;
+  const move = t => {
+    const d = vid.el.duration, gap = Math.min(.1, d);
+    vid[side] = side === 'in' ? Math.min(vid.out - gap, Math.max(0, t)) : Math.max(vid.in + gap, Math.min(d, t));
+    paintTrim(); seekTo(vid[side]); // pratinjau frame di titik potong
+    toast(`Start ${stamp(vid.in)}, end ${stamp(vid.out)}, length ${stamp(vid.out - vid.in)}`);
+  };
+  const perPx = () => vid.el.duration / $('#vtrack').clientWidth;
+  h.onpointerdown = e => { e.preventDefault(); vid.el.pause(); h.setPointerCapture(e.pointerId); grab = { x: e.clientX, t: vid[side] }; };
+  h.onpointermove = e => { if (grab) move(grab.t + (e.clientX - grab.x) * perPx()); };
+  h.onpointerup = h.onpointercancel = () => { if (grab) { grab = null; syncTrim(); } };
+  h.onkeydown = e => {
+    const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (dir) { e.preventDefault(); e.stopPropagation(); vid.el.pause(); move(vid[side] + dir * (e.shiftKey ? 1 : FRAME)); syncTrim(); }
+  };
+  return h;
+}
+const stamp = t => `${clock(t)}.${Math.floor(t % 1 * 10)}`;
 const seek = el('input', { type: 'range', id: 'vseek', min: 0, max: 1, step: .001, value: 0, ariaLabel: 'Timeline' });
 const vtime = el('output', { id: 'vtime' }), trimMark = el('i', { id: 'vrange' });
-const vbar = el('div', { id: 'vbar', hidden: true }, playBtn, vtime, el('div', { id: 'vtrack' }, trimMark, seek), inBtn, outBtn, trimReset, muteBtn, closeBtn);
+const vbar = el('div', { id: 'vbar', hidden: true }, playBtn, vtime, el('div', { id: 'vtrack' }, trimMark, seek, trimHandle('in', 'Trim start'), trimHandle('out', 'Trim end')), inBtn, outBtn, trimReset, muteBtn, closeBtn);
 stage.append(vbar);
 for (const t of ['wheel', 'pointerdown', 'dblclick']) vbar.addEventListener(t, e => e.stopPropagation());
 
@@ -95,7 +116,12 @@ function setTrim(side) {
   else { vid.out = Math.max(t, .1); if (vid.in >= vid.out) vid.in = 0; }
   syncTrim(); toast(`Trim ${clock(vid.in)} – ${clock(vid.out)}`);
 }
-function syncTrim() {
+function syncTrim() { paintTrim(); }
+function paintTrim() {
+  for (const side of ['in', 'out']) {
+    const h = $('#vh-' + side), p = vid[side] / (vid.el.duration || 1) * 100;
+    h.style.left = p + '%'; h.ariaValueMin = 0; h.ariaValueMax = vid.el.duration; h.ariaValueNow = vid[side]; h.ariaValueText = stamp(vid[side]);
+  }
   const d = vid.el.duration || 1;
   trimMark.style.left = vid.in / d * 100 + '%'; trimMark.style.right = (1 - vid.out / d) * 100 + '%';
   trimReset.hidden = vid.in === 0 && vid.out === vid.el.duration;
@@ -165,8 +191,8 @@ function closeVideo() {
 }
 async function askClose() {
   vid.el.pause();
-  if (!await ask('Close this video? Its grade isn’t saved. Save a preset first if you want to keep the look.')) return;
-  closeVideo(); const p = visible()[0] || photos[0];
+  if (!await ask('Close this video? Its auto-saved edit will be deleted.')) return;
+  closeVideo(); dropDraft(); const p = visible()[0] || photos[0];
   if (p) await open(p); else { panel(); strip(); leftUI(); }
 }
 
@@ -229,7 +255,7 @@ addEventListener('keydown', e => {
   const run = fn => { e.preventDefault(); e.stopImmediatePropagation(); fn(); };
   if (e.code === 'Space') run(() => e.repeat || togglePlay());
   else if (mod) return;
-  else if ((k === 'arrowleft' || k === 'arrowright') && (!e.target.matches('input[type=range],#wipe') || e.target === seek)) run(() => { vid.el.pause(); seekTo(vid.el.currentTime + (k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 1 : FRAME)); });
+  else if ((k === 'arrowleft' || k === 'arrowright') && (!e.target.matches('input[type=range],#wipe,.vh') || e.target === seek)) run(() => { vid.el.pause(); seekTo(vid.el.currentTime + (k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 1 : FRAME)); });
   else if (k === 'm') run(() => setMute(!vid.muted));
   else if (k === 'i') run(() => setTrim('in'));
   else if (k === 'o' && tab !== 'Crop') run(() => setTrim('out')); // di tab Crop, O = ganti grid
