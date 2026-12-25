@@ -299,3 +299,15 @@ body.video #cull,body.nocull #cull{display:none!important}
 
 /* Galeri kosong (pengunjung pertama) */
 body.gal #strip:empty::before{content:'Import a photo or video to start.';display:block;width:100%;margin:auto;padding:48px 16px;text-align:center;opacity:.65}
+
+/* Menu "⋯" di toolbar */
+#moreMenu{position:fixed;z-index:9;display:flex;flex-direction:column;gap:2px;width:230px;max-height:70vh;overflow:auto;padding:6px;background:var(--pan);color:var(--tx);border:1px solid var(--ln);border-radius:14px;box-shadow:0 8px 24px #0006}
+#moreMenu[hidden]{display:none}
+#moreMenu button{flex:none;display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:44px;padding:0 12px;background:none;border:0;border-radius:10px;color:inherit}
+#moreMenu button svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7}
+#moreMenu button span{display:none}
+#moreMenu button::after{content:attr(data-label)}
+#moreMenu #z1{font-size:0}#moreMenu #z1::before{content:'1:1';width:20px;font-size:12px;text-align:center}#moreMenu #z1::after{font-size:14px}
+#moreMenu button.on{background:var(--btn)}
+#moreMenu button.on::after{content:attr(data-label) '  ✓'}
+.gal #moreMenu :is(#z1,#zsplit,#zclip,#zstrip,#snapBtn),.video #moreMenu #zcull{display:none}
