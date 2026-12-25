@@ -41,11 +41,8 @@ const railPanel = panel;
 panel = () => {
   railPanel(); keepOpen(); fillAll();
   [...$('#tabs').children].forEach(b => {
-    const go = b.onclick, on = b.classList.contains('on');
+    const go = b.onclick;
     b.title = b.textContent;
-    b.onclick = () => { // klik ikon aktif = tutup/buka panel
-      if (on && innerWidth > 700) return document.body.classList.toggle('noR');
-      document.body.classList.remove('noR'); go(); render();
-    };
+    b.onclick = () => { go(); render(); };
   });
 };

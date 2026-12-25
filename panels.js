@@ -52,26 +52,27 @@ addEventListener('resize', applySizes); applySizes();
 
 /* ---------- Layar penuh ---------- */
 const root = document.documentElement;
-const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
-function toggleFull() {
-  const p = isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
-    : (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
-  p?.catch(() => toast('Full screen is not available here'));
+const soloX = el('button', { id: 'soloX', type: 'button', ariaLabel: 'Exit full screen', textContent: '✕', onclick: () => setSolo(false) });
+$('main').append(soloX);
+const isSolo = () => document.body.classList.contains('solo');
+const isFull = () => document.fullscreenElement || document.webkitFullscreenElement;
+function setSolo(on) {
+  if (on && (!cur || document.body.classList.contains('gal'))) return;
+  document.body.classList.toggle('solo', on);
+  if (on !== !!isFull()) {
+    const f = on ? root.requestFullscreen || root.webkitRequestFullscreen : document.exitFullscreen || document.webkitExitFullscreen;
+    f?.call(on ? root : document)?.catch(() => {});
+  }
+  if (cur) { fit(); render(); }
 }
-if (root.requestFullscreen || root.webkitRequestFullscreen) {
-  fsBtn.onclick = toggleFull;
-  const sync = () => {
-    fsBtn.classList.toggle('on', isFull());
-    fsBtn.title = fsBtn.ariaLabel = isFull() ? 'Exit full screen (F)' : 'Full screen (F)';
-    delete fsBtn.dataset.tip;
-  };
-  document.addEventListener('fullscreenchange', sync); document.addEventListener('webkitfullscreenchange', sync); sync();
-  addEventListener('keydown', e => {
-    if (e.key.toLowerCase() !== 'f' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-    if (e.target.matches('input:not([type=range]),textarea,select') || document.querySelector('dialog[open]')) return;
-    toggleFull();
-  });
-} else fsBtn.hidden = true; // mis. Safari di iPhone
+fsBtn.onclick = () => setSolo(true);
+fsBtn.title = fsBtn.ariaLabel = 'Full screen (F)';
+for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => { if (!isFull() && isSolo()) setSolo(false); });
+addEventListener('keydown', e => {
+  if (e.target.matches('input:not([type=range]),textarea,select') || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (e.key === 'Escape' && isSolo()) { e.stopImmediatePropagation(); setSolo(false); }
+  else if (e.key.toLowerCase() === 'f') setSolo(!isSolo());
+}, true);
 
 /* ---------- Ukuran foto di galeri: slider, Ctrl+scroll, cubit, tombol + / - ---------- */
 const small = matchMedia('(max-width:700px)');

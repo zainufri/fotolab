@@ -298,7 +298,7 @@ body.video #cull,body.nocull #cull{display:none!important}
 #copydlg .cf .go{background:var(--tx);color:var(--pan)}
 
 /* Galeri kosong (pengunjung pertama) */
-body.gal #strip:empty::before{content:'Import a photo or video to start.';display:block;width:100%;margin:auto;padding:48px 16px;text-align:center;opacity:.65}
+body.gal #strip:empty::before{content:'Drag photos or a video here, or import from the menu.';display:block;width:100%;margin:auto;padding:48px 16px;text-align:center;opacity:.65}
 
 /* Menu "⋯" di toolbar */
 #moreMenu{position:fixed;z-index:9;display:flex;flex-direction:column;gap:2px;width:230px;max-height:70vh;overflow:auto;padding:6px;background:var(--pan);color:var(--tx);border:1px solid var(--ln);border-radius:14px;box-shadow:0 8px 24px #0006}
@@ -311,3 +311,32 @@ body.gal #strip:empty::before{content:'Import a photo or video to start.';displa
 #moreMenu button.on{background:var(--btn)}
 #moreMenu button.on::after{content:attr(data-label) '  ✓'}
 .gal #moreMenu :is(#z1,#zsplit,#zclip,#zstrip,#snapBtn),.video #moreMenu #zcull{display:none}
+
+/* Preset bergambar spektrum */
+#left .item>button:has(.spec){display:flex;flex-direction:column;gap:4px;white-space:normal}
+.spec{display:block;width:100%;height:34px;border-radius:5px}
+/* Snapshot & tema di menu samping */
+#sidetools{display:flex;flex-direction:column;gap:4px;flex:none;margin-top:8px;border-top:1px solid var(--ln);padding-top:8px}
+#sidetools button{display:flex;align-items:center;gap:10px;min-height:40px;background:none}
+#sidetools #themeBtn::after{content:attr(data-label)}
+.rail #sidetools{width:100%}.rail #sidetools button{justify-content:center;font-size:0;gap:0}
+@media(min-width:1100px){body.gal header{display:none}#sidetools+#fold{margin-top:auto}}
+.gal #fs,.gal #moreBtn,body:not(.has) #fs{display:none}
+/* Layar penuh: hanya foto / video */
+#soloX{display:none}
+body.solo{display:block;padding:0}
+body.solo>:not(main):not(dialog):not(#toast):not(#orig){display:none!important}
+body.solo main{width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;background:#000}
+body.solo :is(#zoom,#cull,#cropbar,#ov,#tgrid,#pv){display:none!important}
+body.solo #view{margin-block:auto}
+body.solo #soloX{display:block;position:absolute;z-index:9;top:calc(10px + env(safe-area-inset-top,0px));right:10px;width:40px;height:40px;border-radius:50%;background:#0009;color:#fff}
+body.dragging::after{content:'Drop to import';position:fixed;inset:8px;z-index:20;display:grid;place-items:center;border:2px dashed var(--tx);border-radius:18px;background:#000a;color:#fff;font-size:18px;pointer-events:none}
+#zoom button:disabled{opacity:.35}
+#zout,#zin,#zfit{display:none!important}
+#zbar{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;z-index:3;display:flex;align-items:center;gap:10px;width:min(320px,calc(100% - 16px));padding:6px 14px;background:#191a1ae6;border:1px solid var(--ln);border-radius:12px;font-size:12px}
+#zbar input{flex:1;min-width:0;margin:0}#zbar output{min-width:38px;text-align:right}
+body:not(.has) #zbar,.cropping #zbar,.gal #zbar,body.solo #zbar{display:none}
+main #zoom{bottom:60px}.video main #zbar{bottom:116px}.video main #zoom{bottom:168px}
+.light #zbar{background:#fffffff2;color:var(--tx)}
+/* HP: toolbar menyatu dengan bar atas */
+@media (max-width:700px){header #zoom{order:9;position:static;display:flex;flex:none;background:none;margin-left:auto!important;gap:0;padding:0;margin:0;border:0;box-shadow:none}header #zoom button{min-width:34px;min-height:36px;padding:0 4px}header{justify-content:flex-start;flex-wrap:nowrap}.gal header #zoom,body:not(.has) header #zoom{display:none}}

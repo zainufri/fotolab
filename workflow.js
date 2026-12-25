@@ -103,7 +103,9 @@ function choose(title) {
     update(); document.body.append(d); d.showModal();
   });
 }
-async function copySettings() { const g = cur && await choose('Copy settings'); if (g) clip = extract(cur.edit, g); }
+async function copySettings() { // satu foto dicentang = itu sumbernya
+  const src = sel.size === 1 ? chosen()[0] : cur, g = src && await choose('Copy settings'); if (g) clip = extract(src.edit, g);
+}
 async function paste() { if (cur && clip) { await applyTo(cur, clip, 'Paste'); render(); panel(); } }
 async function sync() {
   const targets = photos.filter(p => sel.has(p.id) && p !== cur);
@@ -151,7 +153,7 @@ const cullUI = () => $('#cull').replaceChildren(
   ...Object.entries(HEX).map(([k, c]) => { const b = btn('●', () => mark('color', cur?.color === k ? '' : k)); b.style.color = c; return b; }),
   btn('Auto-advance', () => { autoBtn = !autoBtn; cullUI(); }, autoBtn || caps),
   btn('Select', () => { selecting = !selecting; if (!selecting) sel.clear(); cullUI(); strip(); }, selecting),
-  btn('Compare', compare), btn('Copy', copySettings), btn('Paste', paste), btn('Sync', sync),
+  btn('Compare', compare), btn('Sync', sync),
   btn('Virtual copy', () => cur && virtualCopy()), btn('Delete', () => cur && remove()));
 
 /* ---------- Panel kiri: album, preset, snapshot, history ---------- */

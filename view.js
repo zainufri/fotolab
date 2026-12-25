@@ -30,8 +30,8 @@ wipe.onpointerdown = e => { e.stopPropagation(); wipe.setPointerCapture(e.pointe
 wipe.onpointermove = e => { if (wipe.hasPointerCapture(e.pointerId)) slide(e); };
 wipe.onkeydown = e => { const d = { ArrowLeft: -.02, ArrowRight: .02 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); at_ = Math.min(.98, Math.max(.02, at_ + d)); layoutWipe(); } };
 new ResizeObserver(layoutWipe).observe(stage);
-const splitBtn = zb('zsplit', 'Split before / after', ico('M4 5h16v14H4zM12 2v20'), () => { split = !split; splitBtn.classList.toggle('on', split); beforeKey = ''; render(); });
-zoombar.append(zb('z1', 'Actual pixels (100%)', '1:1', () => cur && zoomTo(view.width / (view.offsetWidth * devicePixelRatio))), splitBtn);
+zoombar.append(zb('z1', 'Actual pixels (100%)', '1:1', () => cur && zoomTo(view.width / (view.offsetWidth * devicePixelRatio))));
+addEventListener('keydown', e => { if (e.key === 'Escape' && split) { split = false; render(); } });
 
 /* ---------- Pola nama file ---------- */
 const pattern = el('input', { type: 'text', id: 'pattern' }), sample = el('p', { className: 'note' });

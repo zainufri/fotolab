@@ -87,11 +87,17 @@ function videoTile(item) {
   const ratio = v => { t.style.setProperty('--r', v); img.style.aspectRatio = v; };
   ratio(r); img.onload = () => ratio(img.naturalWidth / img.naturalHeight);
   if (item.thumb) img.src = item.thumb;
-  t.onclick = async () => {
-    if (vid) { setMode('edit'); render(); } else if (!await resumeDraft()) return toast('The saved video is no longer available');
+  if (vsel) t.classList.add('sel');
+  const pickIt = () => { vsel = !vsel; strip(); };
+  t.append(el('button', { className: 'del', innerHTML: svg('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'), title: 'Delete video', ariaLabel: 'Delete ' + item.name, onclick: e => { e.stopPropagation(); removePhotos([], true); } }),
+    el('button', { className: 'tick', textContent: vsel ? '✓' : '', title: 'Select video', ariaLabel: 'Select ' + item.name, onclick: e => { e.stopPropagation(); pickIt(); } }));
+  t.onclick = async e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || selecting || (inGallery() && (sel.size || vsel))) return pickIt();
+    setMode('edit');
+    if (vid) render(); else if (!await resumeDraft()) return toast('The saved video is no longer available');
     strip();
   };
-  t.onkeydown = e => { if (e.key === 'Enter') t.click(); };
+  t.onkeydown = e => { if (e.key === 'Enter' && e.target === t) t.click(); };
   return t;
 }
 

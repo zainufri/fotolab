@@ -49,14 +49,14 @@ stage.addEventListener('pointermove', e => {
     const n = two(); zx += n.x - pinch.x; zy += n.y - pinch.y; zoomTo(ZOOM * n.d/(pinch.d || 1), n.x, n.y); pinch = n; return stop(e);
   }
   if (multi) return stop(e);
-  if (pan && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 4) { clearTimeout(hold); zx = e.clientX - pan.x; zy = e.clientY - pan.y; place(); }
+  if (pan && !holding && !splitDrag && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 4) { clearTimeout(hold); zx = e.clientX - pan.x; zy = e.clientY - pan.y; place(); }
 }, true);
 const end = e => {
   if (!pts.delete(e.pointerId)) return;
   if (pts.size < 2) pinch = null;
   if (multi) return stop(e);
   pan = null;
-  if (e.type !== 'pointerup' || !tap || tooling() || pick) return;
+  if (e.type !== 'pointerup' || !tap || tooling() || pick || split || holding) return;
   const dx = e.clientX - tap.x, dy = e.clientY - tap.y, quick = e.timeStamp - tap.t < 280;
   if (quick && Math.hypot(dx, dy) < 8) {
     if (e.timeStamp - lastTap < 320) { ZOOM > 1 ? fit() : zoomTo(2.5, e.clientX, e.clientY); lastTap = 0; } else lastTap = e.timeStamp;
@@ -78,22 +78,15 @@ addEventListener('keydown', e => {
   else if (mod && k === 'y') run(() => step(1));
   else if (mod && !e.shiftKey && k === 'c') run(copy);
   else if (mod && !e.shiftKey && k === 'v') run(() => paste());
-  else if (mod && k === 'a') run(() => { visible().forEach(p => sel.add(p.id)); strip(); });
+  else if (mod && k === 'a') run(() => { visible().forEach(p => sel.add(p.id)); vsel = !!videoItem(); strip(); });
   else if (mod && k === 's') run(() => $('#export').click());
   else if (mod && (k === '=' || k === '+')) run(() => zoomTo(ZOOM*1.4));
   else if (mod && k === '-') run(() => zoomTo(ZOOM/1.4));
   else if (mod && k === '0') run(fit);
   else if (!range && (k === 'arrowleft' || k === 'arrowright')) run(() => go(k === 'arrowleft' ? -1 : 1));
-  else if (k === 'delete' && cur) run(remove);
+  else if (k === 'delete' && (cur || vsel)) run(remove);
   else if (e.code === 'Space' && !e.target.matches('button')) run(() => space = true);
 });
 addEventListener('keyup', e => { if (e.code === 'Space') space = false; });
 addEventListener('blur', () => { space = false; pts.clear(); pinch = pan = null; });
 
-/* ---------- Drag & drop ---------- */
-addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => {
-  e.preventDefault();
-  const files = [...e.dataTransfer.files].filter(f => /^image\/(jpeg|png|webp)$/.test(f.type));
-  if (files.length) $('#file').onchange({ target: { files, value: '' } }); else toast('Drop a JPEG, PNG, or WebP photo');
-});

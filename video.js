@@ -243,7 +243,7 @@ async function openVideo(file) {
   const edit = newEdit();
   cur = { id: uid(), video: true, name: file.name, type: file.type, w: v.videoWidth, h: v.videoHeight, created: Date.now(), edit, albums: [], virtual: false };
   vid = { el: v, url, item: cur, in: 0, out: v.duration, muted: false, audio: null };
-  sel.clear(); selecting = false; T.mask = 0; T.shape = -1; T.ratio = 0; T.flip = false; T.source = T.offset = null; editPts = false;
+  sel.clear(); vsel = false; split = false; selecting = false; T.mask = 0; T.shape = -1; T.ratio = 0; T.flip = false; T.source = T.offset = null; editPts = false;
   if (tab === 'Heal') tab = 'Light';
   setMode('edit'); fit();
   engine.setVideo(v, ...sized(PREVIEW_MAX));
@@ -285,11 +285,24 @@ const vinput = $('#vfile'), vlabel = vinput.parentElement;
 const placeImport = () => importBtn.after(vlabel);
 placeImport(); [roomy, phone, zoomTop].forEach(m => m.addEventListener('change', placeImport));
 vinput.onchange = () => { const f = vinput.files[0]; vinput.value = ''; if (f) openVideo(f); };
-addEventListener('drop', e => {
-  const f = [...e.dataTransfer.files].find(f => f.type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(f.name));
-  if (!f) return;
-  e.preventDefault(); e.stopImmediatePropagation(); openVideo(f);
-}, true);
+/* ---------- Seret & lepas foto / video ---------- */
+let inner = false; // gambar dari halaman ini sendiri tidak diimpor lagi
+addEventListener('dragstart', () => inner = true); addEventListener('dragend', () => inner = false);
+const dropping = on => document.body.classList.toggle('dragging', on);
+addEventListener('dragover', e => { e.preventDefault(); if (!inner && e.dataTransfer.types.includes('Files')) dropping(true); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) dropping(false); });
+addEventListener('drop', async e => {
+  e.preventDefault(); dropping(false);
+  if (inner || vexp) return;
+  const files = [...e.dataTransfer.files], gallery = document.body.classList.contains('gal');
+  const pics = files.filter(f => /^image\/(jpeg|png|webp)$/.test(f.type));
+  const clips = files.filter(f => f.type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(f.name));
+  if (!pics.length && !clips.length) return toast('Drop a JPEG, PNG, WebP, MP4, MOV, or WebM file');
+  if (pics.length) await $('#file').onchange({ target: { files: pics, value: '' } });
+  if (clips.length) await openVideo(clips[0]);
+  if (gallery) $('#mGal').onclick();
+  if (clips.length > 1) toast('Only one video is kept, so the first one was imported');
+});
 
 const vOpen = open;
 open = p => {
@@ -315,7 +328,7 @@ snap = () => { // thumbnail tidak boleh ikut peringatan clipping
   const c = engine.clip; engine.clip = false; vSnap(); engine.clip = c; if (c) render();
 };
 const vThumb = refreshThumb; refreshThumb = async p => { if (!p.video) return vThumb(p); };
-const vRemove = remove; remove = () => isVideo() && !sel.size ? askClose() : vRemove();
+const vRemove = remove; remove = () => isVideo() && !sel.size && !vsel ? askClose() : vRemove();
 const vRender = render; render = () => { if (!vexp) vRender(); };
 const vMode = setMode; setMode = m => { if (m === 'gal') vid?.el.pause(); vMode(m); };
 

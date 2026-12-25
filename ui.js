@@ -23,7 +23,7 @@ async function refreshThumb(p) {
 }
 let busy = false;
 paste = async () => {
-  if (!clip) return toast('Copy a preset from a photo first');
+  if (!clip) return toast('Press Ctrl+C on an edited photo first');
   const list = sel.size ? chosen() : cur ? [cur] : [];
   if (busy || !list.length) return;
   busy = true;
@@ -42,8 +42,7 @@ paste = async () => {
     else toast(`Preset pasted to ${list.length} photos`);
   } finally { busy = false; }
 };
-const copy = async () => { if (!cur) return; await copySettings(); if (clip) toast('Preset copied. Tick the target photos, then Paste.'); };
-$('#copy').onclick = copy; $('#pasteBtn').onclick = () => paste();
+const copy = async () => { if (!cur && !sel.size) return; await copySettings(); if (clip) toast('Copied. Select the target photos, then tap Paste.'); };
 
 let anchor = null;
 function toggle(p, range) {
@@ -52,29 +51,35 @@ function toggle(p, range) {
   else sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id);
   anchor = p; strip();
 }
+let vsel = false;
+const videoItem = () => vid?.item || draft?.item;
 function bar() {
-  const n = chosen().length; $('#bar').hidden = !n;
+  const p = chosen().length, n = p + (vsel ? 1 : 0); $('#bar').hidden = !n;
   $('#bar').replaceChildren(el('b', { textContent: `${n} selected` }),
-    btn('Save', () => $('#export').click()), btn('Delete', () => removePhotos(chosen())), btn('All', () => { visible().forEach(p => sel.add(p.id)); strip(); }), btn('Cancel', () => { sel.clear(); selecting = false; strip(); cullUI(); }),
-    btn(clip ? `Paste to ${n} photos` : 'Copy a preset first', () => clip ? paste() : copy(), !!clip));
+    ...(p ? [btn('Save', () => $('#export').click())] : []), btn('Delete', () => removePhotos(chosen(), vsel)),
+    btn('All', () => { visible().forEach(q => sel.add(q.id)); vsel = !!videoItem(); strip(); }),
+    btn('Cancel', () => { sel.clear(); vsel = false; selecting = false; strip(); cullUI(); }));
 }
 /* ---------- Hapus satu atau banyak foto ---------- */
-async function removePhotos(list) {
-  if (!list.length || !await ask(list.length > 1 ? `Delete ${list.length} photos?` : `Delete ${list[0].name}?`)) return;
+async function removePhotos(list, video = false) {
+  const item = video ? videoItem() : null, all = item ? [...list, item] : list;
+  if (!all.length || !await ask(all.length > 1 ? `Delete ${all.length} items?` : `Delete ${all[0].name}?`)) return;
   // selesaikan simpan yang tertunda dulu, supaya foto terhapus tidak tertulis lagi
   commitNow(); flush(); clearTimeout(snapT); snapT = 0;
+  const lost = list.includes(cur) || !!(item && cur?.video);
+  if (item) { if (vid) closeVideo(); dropDraft(); vsel = false; }
   for (const p of list) {
     await DB.del('photos', p.id); photos = photos.filter(q => q !== p); sel.delete(p.id);
     if (!photos.some(q => q.blobId === p.blobId)) await DB.del('blobs', p.blobId);
   }
   if (!sel.size) selecting = false;
-  if (list.includes(cur)) {
+  if (lost) {
     cur = null; document.body.classList.remove('has'); panel();
     const next = visible()[0] || photos[0]; if (next) await open(next);
   }
   strip(); cullUI();
 }
-remove = () => removePhotos(sel.size ? chosen() : cur ? [cur] : []);
+remove = () => removePhotos(sel.size || vsel ? chosen() : cur ? [cur] : [], vsel);
 
 const baseStrip = strip;
 strip = () => {
@@ -83,7 +88,7 @@ strip = () => {
   document.querySelectorAll('.th').forEach((t, i) => {
     const p = list[i];
     t.onclick = e => {
-      if (e.ctrlKey || e.metaKey || e.shiftKey || selecting || (mode === 'gal' && sel.size)) return toggle(p, e.shiftKey);
+      if (e.ctrlKey || e.metaKey || e.shiftKey || selecting || (mode === 'gal' && (sel.size || vsel))) return toggle(p, e.shiftKey);
       setMode('edit'); open(p);
     };
     t.append(el('button', { className: 'del', innerHTML: svg('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'), title: 'Delete photo', ariaLabel: 'Delete ' + p.name, onclick: e => { e.stopPropagation(); removePhotos([p]); } }));
@@ -98,30 +103,33 @@ function setMode(m) {
   $('#mGal').classList.toggle('on', m === 'gal'); $('#mEdit').classList.toggle('on', m === 'edit');
   if (m === 'edit') render();
 }
-$('#mEdit').onclick = () => { setMode('edit'); strip(); };
-$('#mGal').onclick = () => { snap(); setMode('gal'); strip(); };
+const shutMenu = () => { if (!roomy.matches) document.body.classList.add('noL'); };
+$('#mEdit').onclick = () => { setMode('edit'); strip(); shutMenu(); };
+$('#mGal').onclick = () => { snap(); setMode('gal'); strip(); shutMenu(); };
 
 // Tekan lama pada foto = lihat asli, lepas = kembali
-let hold, holding = false, from;
-const release = () => { clearTimeout(hold); if (holding) { holding = false; $('#orig').hidden = true; setBefore(false); } };
+let hold, holding = false, from, splitDrag = false, wasSplit = false, downAt = 0;
+const release = () => { clearTimeout(hold); splitDrag = false; if (holding) { holding = false; $('#orig').hidden = true; setBefore(false); } };
+const far = e => from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10;
 view.addEventListener('pointerdown', e => {
   release(); if (!cur || pick || e.button) return;
-  from = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId);
+  from = [e.clientX, e.clientY]; wasSplit = split; downAt = e.timeStamp; view.setPointerCapture(e.pointerId);
   hold = setTimeout(() => { holding = true; $('#orig').hidden = false; setBefore(true); }, 300);
 });
-view.addEventListener('pointermove', e => { if (!holding && from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10) clearTimeout(hold); });
+view.addEventListener('pointermove', e => {
+  if (!holding && far(e)) clearTimeout(hold);
+  if (holding && far(e) && !tooling()) { // tekan lama lalu geser = split before / after
+    holding = false; splitDrag = true; split = true; beforeKey = ''; $('#orig').hidden = true; setBefore(false);
+  }
+  if (splitDrag) slide(e);
+});
+view.addEventListener('pointerup', e => { if (wasSplit && !splitDrag && !far(e) && e.timeStamp - downAt < 300) { split = false; render(); } });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => view.addEventListener(t, release));
 view.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', release);
-addEventListener('keydown', e => { if (e.key === 'Escape' && sel.size && !document.querySelector('dialog[open]')) { sel.clear(); strip(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && (sel.size || vsel) && !document.querySelector('dialog[open]')) { sel.clear(); vsel = false; strip(); } });
 
 document.body.classList.add('noL'); setMode('gal'); // aplikasi dibuka di galeri
-// Tombol rating/flag disembunyikan sampai diminta lewat Menu
-addEventListener('DOMContentLoaded', () => {
-  const menu = () => document.body.classList.toggle('more', !document.body.classList.contains('noL'));
-  $('#tLeft').addEventListener('click', menu);
-});
-
 /* ---------- Pengganti UI bawaan perangkat ---------- */
 window.alert = m => toast(m);
 // ask(pesan) -> true/false; ask(pesan, nilaiAwal) -> teks/null
@@ -176,7 +184,7 @@ $('#snapBtn').onclick = () => {
   document.body.append(pop);
   const r = $('#snapBtn').getBoundingClientRect();
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px';
-  pop.style.top = r.bottom + 6 + 'px';
+  pop.style.top = (r.bottom + pop.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - pop.offsetHeight - 6) : r.bottom + 6) + 'px';
 };
 
 const tip = el('div', { id: 'tip', hidden: true }); document.body.append(tip);
@@ -208,4 +216,4 @@ function snap() {
 }
 render = () => { paintRender(); clearTimeout(snapT); snapT = setTimeout(snap, 500); };
 const thumbOpen = open;
-open = p => { if (snapT) snap(); return thumbOpen(p); };
+open = p => { if (snapT) snap(); if (p !== cur) split = false; return thumbOpen(p); };

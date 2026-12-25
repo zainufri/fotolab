@@ -57,6 +57,7 @@ $('#snapBtn').onclick = e => { // shortcut di toolbar
   [...pop.children].slice(1).forEach((b, i) => b.prepend(snapThumb(cur.edit.snapshots[i])));
   const r = $('#snapBtn').getBoundingClientRect();
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px';
+  pop.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8)) + 'px';
 };
 
 /* ---------- Sembunyikan / tampilkan filmstrip ---------- */
@@ -72,12 +73,12 @@ setStrip(hideStrip);
 /* ---------- Sembunyikan / tampilkan baris rating & warna ---------- */
 const cullBtn = zb('zcull', 'Show / hide rating bar', ico('M12 4l2.5 5 5.5.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.5-.8z'), () => setCull(!document.body.classList.contains('nocull')));
 function setCull(hide) {
-  document.body.classList.toggle('nocull', hide); cullBtn.classList.toggle('on', !hide);
+  document.body.classList.toggle('nocull', hide); document.body.classList.toggle('more', !hide); cullBtn.classList.toggle('on', !hide);
   try { localStorage.setItem('fotolab-nocull', hide ? '1' : ''); } catch {}
   dispatchEvent(new Event('resize'));
 }
 zoombar.append(cullBtn);
-let hideCull = false; try { hideCull = !!localStorage.getItem('fotolab-nocull'); } catch {}
+let hideCull = true; try { hideCull = localStorage.getItem('fotolab-nocull') !== ''; } catch {}
 setCull(hideCull);
 
 /* ---------- Tema light / dark ---------- */

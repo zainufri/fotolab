@@ -255,11 +255,9 @@ $('#dlg').onclose = async () => {
 };
 
 /* ---------- Tombol, shortcut, init ---------- */
-const setBefore = v => { before = v; $('#before').classList.toggle('on', v); render(); };
-$('#before').onclick = () => setBefore(!before);
+const setBefore = v => { before = v; render(); };
 addEventListener('keydown', e => { if (e.key === '\\') setBefore(!before); });
 $('#tLeft').onclick = () => document.body.classList.toggle('noL');
-$('#tRight').onclick = () => document.body.classList.toggle('noR');
 addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => document.hidden && flush());
 view.addEventListener('webglcontextlost', e => e.preventDefault());
