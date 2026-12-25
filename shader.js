@@ -187,6 +187,7 @@ class Engine {
     const g = this.gl, s = Math.min(1, this.max / Math.max(w, h));
     const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    if (this.base) this.base.width = 0; // lepas memori foto sebelumnya
     this.base = c; this.hk = this.mk = null; this.cache = [];
   }
   upload(unit, ...args) { const g = this.gl; g.activeTexture(g.TEXTURE0 + unit); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, ...args); }
@@ -194,7 +195,7 @@ class Engine {
     const g = this.gl, heals = edit.heals || [], masks = edit.masks || [], B = this.base;
     const hk = JSON.stringify(heals);
     if (hk !== this.hk) {
-      const c = el('canvas', { width: B.width, height: B.height }); c.getContext('2d').drawImage(B, 0, 0);
+      const c = this.work ||= el('canvas'); c.width = B.width; c.height = B.height; c.getContext('2d').drawImage(B, 0, 0); // set width = kosongkan
       applyHeals(c, heals); this.upload(0, g.RGBA, g.UNSIGNED_BYTE, c); this.hk = hk;
     }
     const keys = masks.map(m => JSON.stringify(m.comps)), mk = keys.join('|');

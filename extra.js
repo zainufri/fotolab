@@ -83,3 +83,25 @@ function setTheme(light) {
 $('header').append(themeBtn);
 let lightSaved = false; try { lightSaved = localStorage.getItem('fotolab-theme') === 'light'; } catch {}
 setTheme(lightSaved);
+
+/* ---------- Grid saat mengatur Transform ---------- */
+let tGrid = true;
+const tOverlay = overlay;
+overlay = screen => {
+  tOverlay(screen);
+  const on = !!cur && tab === 'Optics' && !onPts();
+  ov.style.pointerEvents = on ? 'none' : ''; // grid tidak boleh menangkap sentuhan
+  if (!on || !tGrid) return;
+  ov.hidden = false;
+  Object.assign(ov.style, { left: view.offsetLeft+'px', top: view.offsetTop+'px', width: view.offsetWidth+'px', height: view.offsetHeight+'px' });
+  ov.width = view.offsetWidth; ov.height = view.offsetHeight; gridLines(og, ov.width, ov.height);
+};
+const tOptics = TABS.Optics;
+TABS.Optics = () => {
+  const list = tOptics(), t = list.find(d => d.firstChild.textContent === 'Transform');
+  if (t) t.firstChild.after(el('nav', {}, btn('Grid', () => { tGrid = !tGrid; panel(); render(); }, tGrid)));
+  return list;
+};
+
+// galat ditampilkan supaya bisa difoto dan dilaporkan
+addEventListener('error', e => toast(`Error: ${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));

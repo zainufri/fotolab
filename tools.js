@@ -71,7 +71,7 @@ function toSrc(v) { // cermin dari geometri di shader
   const d = Math.max(1 + k1*r2 + k2*r2*r2, .2) / (n('dfill') > 0 ? Math.max(1 + k1*rc + k2*rc*rc, 1) : 1); x *= d; y *= d;
   const w = Math.max(1 + n('vertical')*.5*y + n('horizontal')*.5*x/A, .15);
   const X = x/w/A + .5, Y = y/w + .5, m = homography(e.quad), hz = Math.max(m[6]*X + m[7]*Y + m[8], 1e-4);
-  return [(m[0]*X + m[1]*Y + m[2])/z, (m[3]*X + m[4]*Y + m[5])/z];
+  return [(m[0]*X + m[1]*Y + m[2])/hz, (m[3]*X + m[4]*Y + m[5])/hz];
 }
 let path = null, start = null, orig = null;
 /* ---------- Grid komposisi (hanya di overlay, tidak ikut ekspor) ---------- */

@@ -110,7 +110,7 @@ ov.onpointerup = ov.onpointercancel = e => {
 };
 
 /* ---------- Panel ---------- */
-ICON.Heal[0] = 'Retouch'; PARTS.heals = 'Retouch'; opened.add('Retouch').add('Skin');
+ICON.Heal[0] = 'Retouch'; PARTS.heals = 'Retouch'; opened.add('Tool').add('Apply with').add('Whole photo');
 TABS.Heal = () => {
   const auto = cur.edit.heals.find(s => s.mode === 'auto'), out = el('output', { value: auto?.amt || 0 });
   const inp = el('input', { type: 'range', min: 0, max: 100, value: auto?.amt || 0, oninput: () => out.value = inp.value,
@@ -118,13 +118,17 @@ TABS.Heal = () => {
       const list = cur.edit.heals.filter(s => s.mode !== 'auto'); if (+inp.value) list.unshift({ mode: 'auto', amt: +inp.value });
       cur.edit.heals = list; changed();
     } });
-  return [sec('Skin', el('div', { className: 'sl' }, el('span', { textContent: 'Auto smooth' }), out, inp)),
-    sec('Retouch', tiles(...RT.map(([k, n, art]) => tile(art, n, () => { T.mode = k; T.picking = false; if (k !== 'clone') T.source = null; panel(); }, T.mode === k))),
-      tiles(...(needsSource() ? [tile(ART.target, 'Source', () => { T.picking = true; panel(); }, T.picking)] : []),
-        tile(ART.undo, 'Undo', () => { cur.edit.heals.pop(); changed(); panel(); }), tile(ART.trash, 'All', () => { cur.edit.heals = []; changed(); panel(); })),
-      tiles(tile(ART.brush, 'Brush', () => { T.lasso = false; panel(); }, !T.lasso), tile(LASSO, 'Lasso', () => { T.lasso = true; panel(); }, T.lasso)),
-      ...(T.lasso ? [] : [mini(T, 'hsize', 'Brush size', 1, 60, showBrush)]), ...(needsSource() ? [] : [mini(T, 'amt', 'Strength', 5, 100, () => {})]),
-      note(T.lasso && (!needsSource() || T.source) ? 'Circle an area. The ends close when you lift.' : needsSource() ? (T.source ? 'Brush over the area to fix.' : 'Tap Source, then tap a clean area of the photo.') : T.mode === 'heal' ? 'Brush over the blemish or object to remove it.' : 'Brush over the area.'))];
+  const src = needsSource(), how = (k, label, on) => btn(label, () => { T.lasso = k; panel(); }, on);
+  const act = (fn) => () => { fn(); changed(); panel(); };
+  const names = el('div', { className: 'tools' }, ...RT.map(([k, n, art]) => { const b = btn('', () => { T.mode = k; T.picking = false; if (k !== 'clone') T.source = null; panel(); }, T.mode === k); b.innerHTML = art + `<span>${n}</span>`; return b; }));
+  return [sec('Tool', names,
+      note({ heal: 'Removes blemishes and small objects.', clone: T.source ? 'Copies from the source you picked.' : 'First pick where to copy from.', smooth: 'Evens skin tone, keeps pores.', teeth: 'Whitens teeth.', eyes: 'Brightens eyes.', red: 'Calms redness.', dodge: 'Lightens.', burn: 'Darkens.' }[T.mode]),
+      ...(src ? [btn(T.source ? 'Change source' : 'Pick source', () => { T.picking = true; panel(); }, T.picking)] : [])),
+    sec('Apply with', el('div', { className: 'how' }, how(false, 'Brush', !T.lasso), how(true, 'Lasso', T.lasso)),
+      ...(T.lasso ? [note('Circle an area. The ends close when you lift.')] : [mini(T, 'hsize', 'Brush size', 1, 60, showBrush)]),
+      ...(src || T.mode === 'heal' ? [] : [mini(T, 'amt', 'Strength', 5, 100, () => {})])),
+    el('div', { className: 'acts' }, btn('Undo', act(() => cur.edit.heals.pop())), btn('Clear all', act(() => cur.edit.heals = []))),
+    sec('Whole photo', el('div', { className: 'sl' }, el('span', { textContent: 'Auto smooth skin' }), out, inp))];
 };
 
 /* ---------- Tampilan kuas: selebar area yang benar-benar kena ---------- */
