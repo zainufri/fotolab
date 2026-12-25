@@ -8,7 +8,11 @@ Dibuat dengan HTML, CSS, dan JavaScript murni, tanpa framework dan tanpa proses 
 
 **Penyesuaian**
 - Light: exposure, contrast, highlights, shadows, whites, blacks, dan tone curve (RGB, R, G, B)
+<<<<<<< HEAD
 - Color: white balance dengan eyedropper, color mixer / B&W, point color, color grading (3 roda + global, blending, balance), dan LUT 3D (`.cube`)
+=======
+- Color: white balance dengan eyedropper, color mixer / B&W, point color, color grading, dan LUT 3D (`.cube`)
+>>>>>>> 836314454b9206dc46762ce22790755bcf704905
 - Effects: texture, clarity, dehaze, vignette, grain, bloom, halation, dan chromatic aberration
 - Detail: sharpening dan noise reduction
 - Optics: distorsi, transformasi, defringe, dan kalibrasi warna
@@ -24,9 +28,12 @@ Dibuat dengan HTML, CSS, dan JavaScript murni, tanpa framework dan tanpa proses 
 - Album, rating, flag, label warna, dan filter
 - Preset yang bisa diekspor dan diimpor (`.json`), serta salin-tempel pengaturan antarfoto
 - Perbandingan sebelum/sesudah
+<<<<<<< HEAD
 - Galeri dengan rasio asli foto, ukuran thumbnail bisa diatur (slider, `Ctrl`+scroll, cubit, `+`/`-`), serta hapus satu atau banyak foto sekaligus
 - Bar kiri, bar kanan, dan filmstrip bisa ditarik untuk diubah ukurannya (klik dua kali untuk reset)
 - Mode layar penuh
+=======
+>>>>>>> 836314454b9206dc46762ce22790755bcf704905
 - Ekspor JPEG, PNG, atau WebP, satuan maupun banyak sekaligus, dengan pola nama file
 
 ## Menjalankan secara lokal
@@ -63,7 +70,10 @@ Di macOS, gunakan `⌘` sebagai pengganti `Ctrl`.
 | `Spasi` + seret | Geser foto |
 | `←` / `→` | Foto sebelumnya / berikutnya |
 | `\` | Lihat foto asli |
+<<<<<<< HEAD
 | `F` | Layar penuh |
+=======
+>>>>>>> 836314454b9206dc46762ce22790755bcf704905
 | `P` / `X` / `U` | Pick / reject / hapus flag |
 | `0`–`5` | Rating |
 | `6`–`9` | Label merah / kuning / hijau / biru |
@@ -87,7 +97,11 @@ Nama database (`fotolab`) dipertahankan agar data lama tetap terbaca.
 | `tools.js`, `mask.js`, `geometry.js` | Crop, heal, mask, upright |
 | `color.js`, `lut.js` | Panel warna dan LUT |
 | `workflow.js` | History, album, preset, culling |
+<<<<<<< HEAD
 | `ui.js`, `skin.js`, `icons.js`, `layout.js`, `panels.js` | Antarmuka |
+=======
+| `ui.js`, `skin.js`, `icons.js`, `layout.js` | Antarmuka |
+>>>>>>> 836314454b9206dc46762ce22790755bcf704905
 | `gesture.js`, `view.js` | Zoom, gestur, shortcut, perbandingan |
 | `sw.js`, `manifest.json` | PWA dan cache offline |
 
@@ -99,4 +113,9 @@ Setiap kali mengubah file, naikkan versi `CACHE` di `sw.js`. Kalau tidak, browse
 
 ## Masalah yang diketahui
 
+<<<<<<< HEAD
+=======
+- Tata letak galeri rusak di layar lebar (1100 px ke atas).
+- Di layar lebar, dropdown filter warna terpotong di filmstrip.
+>>>>>>> 836314454b9206dc46762ce22790755bcf704905
 - Di layar lebar, tombol Menu tersembunyi sehingga bar culling (termasuk Compare, Sync, dan Virtual copy) tidak bisa dibuka.
