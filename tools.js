@@ -1,0 +1,162 @@
+// Masking, heal/clone, crop: peta mask, kanvas interaktif, dan panelnya
+const btn = (t, f, on) => el('button', { textContent: t, onclick: f, className: on ? 'on' : '' });
+const row = (...k) => el('nav', {}, ...k);
+function mini(o, k, label, min, max, done = changed) {
+  const out = el('output', { value: Math.round(o[k] || 0) });
+  const i = el('input', { type: 'range', min, max, value: o[k] || 0, oninput: () => { o[k] = +i.value; out.value = i.value; done(); } });
+  return el('div', { className: 'sl' }, el('span', { textContent: label }), out, i);
+}
+// Sapuan lembut dalam piksel; pts ternormalisasi, r relatif sisi panjang
+function dabs(g, pts, r, W, H, ox = 0, oy = 0) {
+  const R = Math.max(1, r * Math.max(W, H));
+  const dab = (x, y) => { const q = g.createRadialGradient(x, y, R*.5, x, y, R); q.addColorStop(0, '#fff'); q.addColorStop(1, '#fff0'); g.fillStyle = q; g.fillRect(x-R, y-R, R*2, R*2); };
+  pts.forEach((p, i) => {
+    const a = pts[i-1] || p, n = Math.max(1, Math.ceil(Math.hypot((p[0]-a[0])*W, (p[1]-a[1])*H) / (R*.25)));
+    for (let k = 1; k <= n; k++) dab((a[0]+(p[0]-a[0])*k/n)*W - ox, (a[1]+(p[1]-a[1])*k/n)*H - oy);
+  });
+}
+function applyHeals(c, heals) {
+  const g = c.getContext('2d'), W = c.width, H = c.height;
+  for (const s of heals) {
+    const R = Math.ceil(s.r * Math.max(W, H)) + 1, xs = s.pts.map(p => p[0]*W), ys = s.pts.map(p => p[1]*H);
+    const x = Math.floor(Math.min(...xs) - R), y = Math.floor(Math.min(...ys) - R);
+    const w = Math.ceil(Math.max(...xs) + R) - x, h = Math.ceil(Math.max(...ys) + R) - y;
+    const m = el('canvas', { width: w, height: h }), mg = m.getContext('2d'); dabs(mg, s.pts, s.r, W, H, x, y);
+    const a = mg.getImageData(0, 0, w, h).data, d = g.getImageData(x, y, w, h), o = d.data;
+    const src = g.getImageData(x + Math.round(s.dx*W), y + Math.round(s.dy*H), w, h).data, diff = [0, 0, 0];
+    if (s.heal) { // rata-rata selisih warna di tepi kuas
+      let n = 0;
+      for (let i = 0; i < a.length; i += 4) if (a[i+3] > 5 && a[i+3] < 120 && o[i+3] && src[i+3]) { n++; for (let k = 0; k < 3; k++) diff[k] += o[i+k] - src[i+k]; }
+      for (let k = 0; k < 3; k++) diff[k] /= n || 1;
+    }
+    for (let i = 0; i < a.length; i += 4) { const t = a[i+3] / 255; if (t && src[i+3]) for (let k = 0; k < 3; k++) o[i+k] += (src[i+k] + diff[k] - o[i+k]) * t; }
+    g.putImageData(d, x, y);
+  }
+}
+// Satu mask = alpha kanvas; add = source-over, subtract = destination-out
+function maskAlpha(m, W, H) {
+  const c = el('canvas', { width: W, height: H }), g = c.getContext('2d', { willReadFrequently: true });
+  for (const k of m.comps) {
+    const t = el('canvas', { width: W, height: H }), q = t.getContext('2d');
+    if (k.type === 'brush') dabs(q, k.pts, k.r, W, H);
+    else {
+      const [a, b] = k.pts.map(p => [p[0]*W, p[1]*H]);
+      const gr = k.type === 'linear' ? q.createLinearGradient(...a, ...b) : q.createRadialGradient(...a, 0, ...a, Math.hypot(b[0]-a[0], b[1]-a[1]) || 1);
+      gr.addColorStop(k.type === 'linear' ? 0 : .5, '#fff'); gr.addColorStop(1, '#fff0'); q.fillStyle = gr; q.fillRect(0, 0, W, H);
+    }
+    g.globalCompositeOperation = k.op < 0 ? 'destination-out' : 'source-over'; g.drawImage(t, 0, 0);
+  }
+  return g.getImageData(0, 0, W, H).data;
+}
+
+/* ---------- Kanvas interaktif ---------- */
+const ov = el('canvas', { id: 'ov' }), og = ov.getContext('2d');
+$('main').insertBefore(ov, $('#view').nextSibling);
+const T = { mask: 0, tool: 'brush', op: 1, size: 5, heal: true, source: null, offset: null, picking: false, colorPick: false, ratio: 0, guide: 'thirds', show: true };
+const turnMap = ([x, y], k) => [[x, y], [y, 1-x], [1-x, 1-y], [1-y, x]][k & 3];
+const getCrop = () => cur.edit.crop ||= { x: 0, y: 0, w: 1, h: 1, angle: 0, turn: 0 };
+function toSrc(v) { // cermin dari geometri di shader
+  const e = shown(), c = e.crop || { x: 0, y: 0, w: 1, h: 1, angle: 0, turn: 0 }, n = k => (e.adj[k] || 0) / 100;
+  const t = turnMap(v, c.turn), A = engine.base.width / engine.base.height, ang = c.angle * Math.PI / 180;
+  let x = (c.x + t[0]*c.w - .5)*A - n('offx')*.5, y = c.y + t[1]*c.h - .5 + n('offy')*.5;
+  const a = -(n('rotate')*.7854 + ang), C = Math.cos(a), S = Math.sin(a); [x, y] = [C*x - S*y, S*x + C*y];
+  const z = (Math.cos(ang) + Math.max(A, 1/A)*Math.abs(Math.sin(ang))) * (1 + n('scale')*.5); x /= z * (1 + n('aspect')*.5); y /= z;
+  const d = 1 + n('distortion')*.3*(x*x + y*y); x *= d; y *= d;
+  const w = 1 + n('vertical')*.5*y + n('horizontal')*.5*x/A;
+  return [x/w/A + .5, y/w + .5];
+}
+let path = null, start = null, orig = null;
+function overlay(screen) {
+  const on = cur && ['Mask', 'Heal', 'Crop'].includes(tab);
+  ov.hidden = !on; if (!on) return;
+  Object.assign(ov.style, { left: view.offsetLeft+'px', top: view.offsetTop+'px', width: view.offsetWidth+'px', height: view.offsetHeight+'px' });
+  const W = ov.width = view.offsetWidth, H = ov.height = view.offsetHeight;
+  og.strokeStyle = '#fff'; og.lineWidth = 1.5;
+  if (screen?.length) { og.beginPath(); screen.forEach(p => og.lineTo(p[0]*W, p[1]*H)); og.stroke(); }
+  if (tab !== 'Crop') return;
+  const c = getCrop(), p = turnMap([c.x, c.y], 4-c.turn), q = turnMap([c.x+c.w, c.y+c.h], 4-c.turn);
+  const x = Math.min(p[0], q[0])*W, y = Math.min(p[1], q[1])*H, w = Math.abs(q[0]-p[0])*W, h = Math.abs(q[1]-p[1])*H;
+  og.fillStyle = '#000a'; og.fillRect(0, 0, W, H); og.clearRect(x, y, w, h); og.strokeRect(x, y, w, h);
+  og.lineWidth = .5; og.beginPath();
+  for (const f of T.guide === 'golden' ? [.382, .618] : T.guide === 'grid' ? [1,2,3,4,5].map(i => i/6) : [1/3, 2/3]) { og.moveTo(x+w*f, y); og.lineTo(x+w*f, y+h); og.moveTo(x, y+h*f); og.lineTo(x+w, y+h*f); }
+  og.stroke(); og.fillStyle = '#fff'; for (const i of [0,1]) for (const j of [0,1]) og.fillRect(x+w*i-6, y+h*j-6, 12, 12);
+}
+const at = e => { const r = ov.getBoundingClientRect(); return [(e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height].map(v => Math.min(1, Math.max(0, v))); };
+ov.onpointerdown = e => {
+  const v = at(e), s = toSrc(v); ov.setPointerCapture(e.pointerId);
+  if (tab === 'Crop') {
+    const c = getCrop(), t = turnMap(v, c.turn);
+    const cx = [c.x, c.x+c.w], cy = [c.y, c.y+c.h], i = cx.findIndex(x => Math.abs(x-t[0]) < .06), j = cy.findIndex(y => Math.abs(y-t[1]) < .06);
+    start = t; orig = { ...c }; path = i >= 0 && j >= 0 ? [cx[1-i], cy[1-j]] : 'move';
+  } else if (tab === 'Heal') {
+    if (e.altKey || T.picking) { T.source = s; T.offset = null; T.picking = false; return panel(); }
+    if (!T.source) return alert('Pilih sumber dulu: Alt+Click atau Pick Source.');
+    T.offset ||= [T.source[0]-s[0], T.source[1]-s[1]]; path = [s]; start = [v];
+  } else {
+    const m = cur.edit.masks[T.mask]; if (!m) return;
+    if (T.colorPick) {
+      const b = engine.base, d = b.getContext('2d').getImageData(s[0]*(b.width-1), s[1]*(b.height-1), 1, 1).data;
+      m.range.col = [d[0]/255, d[1]/255, d[2]/255]; m.range.type = 2; T.colorPick = false; changed(); return panel();
+    }
+    path = { type: T.tool, op: T.op, r: T.size/100, pts: T.tool === 'brush' ? [s] : [s, s] }; m.comps.push(path); changed();
+  }
+};
+ov.onpointermove = e => {
+  if (!path) return;
+  const v = at(e);
+  if (tab === 'Crop') {
+    const c = getCrop(), t = turnMap(v, c.turn);
+    if (path === 'move') {
+      c.x = Math.min(1-c.w, Math.max(0, orig.x+t[0]-start[0])); c.y = Math.min(1-c.h, Math.max(0, orig.y+t[1]-start[1]));
+    } else {
+      const [ax, ay] = path, sx = t[0] < ax ? -1 : 1, sy = t[1] < ay ? -1 : 1;
+      let w = Math.max(.05, Math.abs(t[0]-ax)), h = Math.max(.05, Math.abs(t[1]-ay));
+      if (T.ratio) {
+        const k = (c.turn & 1 ? 1/T.ratio : T.ratio) * engine.base.height / engine.base.width;
+        w = Math.min(w, sx < 0 ? ax : 1-ax, (sy < 0 ? ay : 1-ay)*k); h = w/k;
+      }
+      Object.assign(c, { x: sx < 0 ? ax-w : ax, y: sy < 0 ? ay-h : ay, w, h });
+    }
+    changed(); overlay();
+  } else if (tab === 'Heal') { path.push(toSrc(v)); start.push(v); overlay(start); }
+  else { const s = toSrc(v); if (path.type === 'brush') path.pts.push(s); else path.pts[1] = s; changed(); }
+};
+ov.onpointerup = ov.onpointercancel = () => {
+  if (tab === 'Heal' && path) { cur.edit.heals.push({ heal: T.heal, r: T.size/100, pts: path, dx: T.offset[0], dy: T.offset[1] }); changed(); overlay(); }
+  path = null;
+};
+new ResizeObserver(() => overlay()).observe($('main'));
+
+/* ---------- Panel ---------- */
+delete TABS['Tahap 2'];
+TABS.Mask = () => {
+  const list = cur.edit.masks, m = list[T.mask], set = (k, v) => () => { T[k] = v; panel(); };
+  const add = () => { list.push({ adj: {}, comps: [], range: { type: 0, lo: 0, hi: 100, tol: 25, col: [.5,.5,.5] } }); T.mask = list.length-1; changed(); panel(); };
+  return [sec('Mask (maks. 4)', row(...list.map((_, i) => btn('M'+(i+1), set('mask', i), i === T.mask)), ...(list.length < 4 ? [btn('+ Mask', add)] : []))),
+  ...(m ? [sec('Alat', row(...['brush','linear','radial'].map(k => btn(k, set('tool', k), T.tool === k))),
+    row(btn('Add', set('op', 1), T.op > 0), btn('Subtract', set('op', -1), T.op < 0), btn('Overlay', set('show', !T.show), T.show), btn('Undo sapuan', () => { m.comps.pop(); changed(); }), btn('Hapus mask', () => { list.splice(T.mask, 1); T.mask = 0; changed(); panel(); })),
+    mini(T, 'size', 'Ukuran kuas', 1, 30, () => {})),
+  sec('Range', row(...['Tanpa','Luminance','Color'].map((n, i) => btn(n, () => { m.range.type = i; changed(); panel(); }, m.range.type === i))),
+    ...(m.range.type === 1 ? [mini(m.range, 'lo', 'Min', 0, 100), mini(m.range, 'hi', 'Max', 0, 100)] : []),
+    ...(m.range.type === 2 ? [btn('Ambil warna', () => { T.colorPick = true; panel(); }, T.colorPick), mini(m.range, 'tol', 'Toleransi', 1, 100)] : [])),
+  sec('Penyesuaian lokal', ...['exposure','contrast','highlights','shadows','temp','tint','saturation','clarity'].map(k => mini(m.adj, k, k, -100, 100)))] : [])];
+};
+TABS.Heal = () => [sec('Heal / Clone', row(btn('Heal', () => { T.heal = true; panel(); }, T.heal), btn('Clone', () => { T.heal = false; panel(); }, !T.heal),
+  btn('Pick Source', () => { T.picking = true; panel(); }, T.picking), btn('Undo', () => { cur.edit.heals.pop(); changed(); }), btn('Hapus semua', () => { cur.edit.heals = []; changed(); })),
+  mini(T, 'size', 'Ukuran kuas', 1, 30, () => {}), el('p', { textContent: T.source ? 'Sumber siap. Sapukan di area tujuan.' : 'Alt+Click atau Pick Source.' }))];
+TABS.Crop = () => {
+  const c = getCrop(), W = engine.base.width, H = engine.base.height;
+  const ratio = r => () => {
+    T.ratio = r;
+    if (r) { const k = c.turn & 1 ? 1/r : r; let w = 1, h = W/(H*k); if (h > 1) { h = 1; w = H*k/W; } Object.assign(c, { w, h, x: (1-w)/2, y: (1-h)/2 }); }
+    changed(); panel();
+  };
+  return [sec('Rasio', row(...[['Free',0],['1:1',1],['4:5',.8],['16:9',16/9],['2:3',2/3]].map(([n, r]) => btn(n, ratio(r), T.ratio === r)),
+    btn('Custom', () => { const [a, b] = (prompt('Rasio lebar:tinggi', '3:2') || '').split(':').map(Number); if (a > 0 && b > 0) ratio(a/b)(); }))),
+  sec('Rotasi', mini(c, 'angle', 'Straighten (°)', -45, 45), row(btn('Putar 90°', () => { c.turn = (c.turn+1) % 4; T.ratio = 0; changed(); panel(); }), btn('Reset crop', () => { cur.edit.crop = null; T.ratio = 0; changed(); panel(); }))),
+  sec('Overlay', row(...['thirds','grid','golden'].map(g => btn(g, () => { T.guide = g; panel(); }, T.guide === g))))];
+};
+const baseShown = shown; // tab Crop menampilkan frame penuh
+shown = () => { const e = baseShown(); return tab === 'Crop' && e.crop ? { ...e, crop: { ...e.crop, x: 0, y: 0, w: 1, h: 1 } } : e; };
+const baseRender = render;
+render = () => { if (engine) engine.ov = tab === 'Mask' && T.show ? T.mask : -1; baseRender(); requestAnimationFrame(() => overlay(tab === 'Heal' && path ? start : null)); };

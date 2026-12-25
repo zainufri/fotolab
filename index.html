@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="id"><head>
+<meta charset="utf-8"><title>FotoLab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#141414">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header>
+  <button id="tLeft">☰</button><b>FotoLab</b>
+  <label class="btn">Impor<input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
+  <span class="sp"></span>
+  <button id="before" title="\">Before</button><button id="reset">Reset</button>
+  <button id="export">Ekspor</button><button id="tRight">Edit</button>
+</header>
+<aside id="left">
+  <h4>Album</h4><button disabled>Semua foto (Tahap 2)</button>
+  <h4>Preset</h4><button disabled>Tahap 2</button>
+  <h4>History / Snapshot</h4><button disabled>Tahap 2</button>
+</aside>
+<main><canvas id="view"></canvas><div id="cull"></div><p id="empty">Impor foto JPEG, PNG, atau WebP untuk mulai mengedit.</p></main>
+<aside id="right"><canvas id="histo" width="256" height="70"></canvas><nav id="tabs"></nav><div id="panel"></div></aside>
+<footer id="strip"></footer>
+<dialog id="dlg"><form method="dialog">
+  <label>Format<select id="fmt"><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label>
+  <label>Kualitas (%)<input id="q" type="number" min="1" max="100" value="92"></label>
+  <label>Sisi terpanjang (px, 0 = penuh)<input id="size" type="number" min="0" value="0"></label>
+  <menu><button value="no">Batal</button><button value="ok">Simpan sRGB</button></menu>
+</form></dialog>
+<script src="db.js"></script><script src="shader.js"></script><script src="app.js"></script><script src="tools.js"></script><script src="workflow.js"></script>
+</body></html>
