@@ -312,9 +312,9 @@ body.gal #strip:empty::before{content:'Drag photos or a video here, or import fr
 #moreMenu button.on::after{content:attr(data-label) '  ✓'}
 .gal #moreMenu :is(#z1,#zsplit,#zclip,#zstrip,#snapBtn),.video #moreMenu #zcull{display:none}
 
-/* Preset bergambar spektrum */
-#left .item>button:has(.spec){display:flex;flex-direction:column;gap:4px;white-space:normal}
-.spec{display:block;width:100%;height:34px;border-radius:5px}
+/* Preset dengan thumbnail foto */
+#left .item>button.pbtn{display:flex;flex-direction:column;gap:4px;white-space:normal;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.pthumb{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:contain;border-radius:5px;pointer-events:none}
 /* Snapshot & tema di menu samping */
 #sidetools{display:flex;flex-direction:column;gap:4px;flex:none;margin-top:8px;border-top:1px solid var(--ln);padding-top:8px}
 #sidetools button{display:flex;align-items:center;gap:10px;min-height:40px;background:none}

@@ -26,36 +26,96 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !moreMenu.hidden) {
 themeBtn.dataset.label = 'Light / dark mode';
 foldBtn.before(el('div', { id: 'sidetools' }, $('#snapBtn'), themeBtn));
 
-/* ---------- Spektrum preset: atas = asli, bawah = setelah preset ---------- */
-const specSrc = el('canvas', { width: 180, height: 16 });
-{ const g = specSrc.getContext('2d'), line = (y, h, stops) => {
-    const f = g.createLinearGradient(0, 0, 180, 0); stops.forEach((c, i) => f.addColorStop(i / (stops.length - 1), c)); g.fillStyle = f; g.fillRect(0, y, 180, h);
-  };
-  line(0, 11, ['#e33', '#ee3', '#3c3', '#3cc', '#36e', '#c3c', '#e33']); line(11, 5, ['#000', '#fff']); }
-let specEngine;
-const specs = new WeakMap();
-function spectrum(p) {
-  let url = specs.get(p);
-  if (!url) {
-    const { adj, other } = p.data, base = newEdit(), a = { ...base.adj, ...adj };
-    'vignette grain mirror kal distortion vertical horizontal rotate aspect scale offx offy dist2 fisheye'.split(' ').forEach(k => delete a[k]);
-    const edit = { ...base, adj: a, curves: other.curves || base.curves, point: other.point || null, lutId: other.lutId || null };
-    try {
-      const cv = specEngine?.cv || el('canvas'); specEngine ||= new Engine(cv);
-      specEngine.setImage(specSrc, 180, 16); specEngine.render(edit, makeLut(edit.curves));
-      const out = el('canvas', { width: 180, height: 34 }), g = out.getContext('2d');
-      g.drawImage(specSrc, 0, 0); g.drawImage(specEngine.cv, 0, 18);
-      url = out.toDataURL();
-      if (!edit.lutId || LUTS.has(edit.lutId)) specs.set(p, url);
-    } catch { return ''; }
-  }
-  return el('img', { className: 'spec', src: url, alt: 'Color spectrum before and after ' + p.name });
+/* ---------- Preview preset: thumbnail dari foto aktif + tekan lama = coba di foto besar ---------- */
+// Sama persis dengan applyTo(): adj ditimpa, sisanya diganti, heals hanya jenis yang dipilih
+function presetEdit(p) {
+  const e = { ...structuredClone(cur.edit), history: [], snapshots: [] };
+  const { healTypes, ...other } = structuredClone(p.data.other);
+  if (healTypes) other.heals = [...(e.heals || []).filter(h => !healTypes.includes(healType(h))), ...other.heals].sort((a, b) => (b.mode === 'auto') - (a.mode === 'auto'));
+  Object.assign(e.adj, p.data.adj); return Object.assign(e, other);
 }
-const specLeft = leftUI;
+let pvEngine, pvSrc, pvTimer = 0;
+const pvCache = new Map(), pvQueue = new Set();
+function presetShot(p) {
+  const live = engine.live, src = live || engine.base;
+  if (!src?.width && !live?.videoWidth) return '';
+  const frame = live ? live.currentSrc + Math.round(live.currentTime) : src;
+  if (pvEngine?.gl.isContextLost()) pvEngine = pvSrc = null;
+  pvEngine ||= new Engine(el('canvas'));
+  if (pvSrc !== frame) {
+    const w = live ? live.videoWidth : src.width, h = live ? live.videoHeight : src.height, k = Math.min(1, 480 / Math.max(w, h));
+    pvEngine.setImage(src, w * k, h * k); pvSrc = frame; pvCache.clear();
+  }
+  const e = presetEdit(p), key = cur.id + JSON.stringify(e);
+  if (!pvCache.has(key)) {
+    // video tidak menjalankan heal & kuas, jadi thumbnail-nya juga tidak
+    const r = live ? { ...e, heals: [], masks: e.masks.map(m => ({ ...m, comps: m.comps.filter(c => c.type !== 'brush') })) } : e;
+    pvEngine.render(r, makeLut(r.curves));
+    if (pvCache.size > 100) pvCache.clear();
+    pvCache.set(key, pvEngine.cv.toDataURL('image/jpeg', .85));
+  }
+  return pvCache.get(key);
+}
+function pvNext() { // satu thumbnail per giliran supaya UI tidak macet
+  const img = pvQueue.values().next().value; pvTimer = 0;
+  if (!img) return;
+  pvQueue.delete(img);
+  if (img.isConnected && cur) try { const url = presetShot(img.preset); if (url) img.src = url; } catch (e) { console.warn('Preset preview:', e); }
+  if (pvQueue.size) pvTimer = setTimeout(pvNext);
+}
+const pvSeen = new IntersectionObserver(list => {
+  list.forEach(x => { if (x.isIntersecting) { pvQueue.add(x.target); pvSeen.unobserve(x.target); } });
+  if (pvQueue.size && !pvTimer) pvTimer = setTimeout(pvNext, 60);
+});
+
+// Video digeser ke adegan lain: buat ulang thumbnail dari frame yang baru (hanya saat jeda)
+let pvAt = '';
+setInterval(() => {
+  const v = engine?.live; if (!v || !v.paused || v.seeking) return;
+  const at = v.currentSrc + Math.round(v.currentTime);
+  if (at !== pvAt) { pvAt = at; $('#left').querySelectorAll('.pthumb').forEach(i => pvSeen.observe(i)); }
+}, 700);
+
+let trial = null, holdT = 0, holdAt, pvHeld = false;
+const normalShown = shown;
+shown = () => trial && !before ? trial : normalShown();
+function endTrial() {
+  clearTimeout(holdT);
+  if (!trial) return;
+  trial = null; $('#orig').textContent = origText; $('#orig').hidden = true;
+  if (cur) draw(shown());
+}
+const origText = $('#orig').textContent;
+['pointerup', 'pointercancel', 'blur'].forEach(t => addEventListener(t, endTrial));
+function holdToTry(b, p) {
+  const apply = b.onclick;
+  b.onclick = e => { if (pvHeld) pvHeld = false; else apply(e); }; // lepas setelah tekan lama tidak menerapkan preset
+  b.oncontextmenu = e => e.preventDefault();
+  b.onpointerdown = e => {
+    pvHeld = false; if (!cur || e.button) return;
+    holdAt = [e.clientX, e.clientY];
+    holdT = setTimeout(() => {
+      pvHeld = true; trial = presetEdit(p); draw(shown());
+      $('#orig').textContent = 'Preview: ' + p.name; $('#orig').hidden = false;
+    }, 350);
+  };
+  b.onpointermove = e => { if (!trial && holdAt && Math.hypot(e.clientX - holdAt[0], e.clientY - holdAt[1]) > 10) clearTimeout(holdT); };
+}
+
+const pvLeft = leftUI;
 leftUI = () => {
-  specLeft();
+  const old = [...$('#left').querySelectorAll('.pthumb')].map(i => i.src);
+  pvSeen.disconnect(); pvQueue.clear(); pvLeft();
   const d = [...$('#left').querySelectorAll('details')].find(x => x.firstChild.textContent === 'Preset');
-  d?.querySelectorAll('.item:not(.two) > button:first-child').forEach((b, i) => { if (presets[i]) b.append(spectrum(presets[i])); });
+  d?.querySelectorAll('.item:not(.two) > button:first-child').forEach((b, i) => {
+    const p = presets[i]; if (!p) return;
+    holdToTry(b, p); b.classList.add('pbtn');
+    if (!cur) return;
+    const img = el('img', { className: 'pthumb', alt: '', draggable: false });
+    if (old[i]) img.src = old[i]; // tahan gambar lama sampai yang baru jadi, tanpa kedip
+    img.preset = p; b.prepend(img); pvSeen.observe(img);
+  });
+  if (presets.length && cur) d?.querySelector('.item.two')?.before(el('p', { className: 'note', textContent: 'Hold a preset to try it on the photo.' }));
 };
 leftUI();
 
