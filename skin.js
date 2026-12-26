@@ -3,7 +3,7 @@
 if (navigator.standalone && Math.min(screen.width, screen.height) >= 700) document.documentElement.classList.add('ipad-app');
 const logo = (src, cls) => el('img', { src, alt: 'Torro', className: cls });
 const title = el('div', { className: 'doc' }), seg = el('div', { className: 'seg' });
-const nav = el('div', { id: 'nav' }, el('div', { className: 'brand', textContent: 'Torro' }), title, seg);
+const nav = el('div', { id: 'nav' }, logo('wordmark.svg', 'brand'), title, seg);
 const side = el('div', { id: 'side' });
 const head = $('header'), importBtn = $('#file').parentElement;
 document.body.append(nav, side);

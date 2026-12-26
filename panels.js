@@ -128,7 +128,7 @@ const railBox = el('div', { id: 'railx' }, ...[['Album', 'M3 6h6l2 2h10v11H3z'],
     const sec_ = [...$('#left').querySelectorAll('details')].find(x => x.firstChild.textContent === n);
     if (sec_) { sec_.open = true; sec_.scrollIntoView({ block: 'nearest' }); }
   } })));
-nav.prepend(el('div', { className: 'railmark', textContent: 'Torro' }));
+nav.prepend(logo('mark-putih.svg', 'railmark'));
 nav.append(railBox, foldBtn);
 applySizes();
 

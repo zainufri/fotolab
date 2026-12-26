@@ -23,7 +23,7 @@ moreMenu.addEventListener('click', e => { const b = e.target.closest('button'); 
 addEventListener('pointerdown', e => { if (!moreMenu.hidden && !e.target.closest('#moreMenu,#moreBtn')) showMore(false); }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape' && !moreMenu.hidden) { e.stopImmediatePropagation(); showMore(false); } }, true);
 
-themeBtn.dataset.label = 'Light / dark mode';
+themeBtn.dataset.label = 'Theme';
 foldBtn.before(el('div', { id: 'sidetools' }, $('#snapBtn'), themeBtn));
 
 /* ---------- Preview preset: thumbnail dari foto aktif + tekan lama = coba di foto besar ---------- */
@@ -64,11 +64,11 @@ function pvNext() { // satu thumbnail per giliran supaya UI tidak macet
   if (!img) return;
   pvQueue.delete(img);
   if (img.isConnected) try { const url = presetShot(img.preset); if (url) img.src = url; } catch (e) { console.warn('Preset preview:', e); }
-  if (pvQueue.size) pvTimer = setTimeout(pvNext);
+  if (pvQueue.size) pvTimer = setTimeout(pvNext, 150); // beri jeda supaya sentuhan sempat diproses
 }
 const pvSeen = new IntersectionObserver(list => {
   list.forEach(x => { if (x.isIntersecting) { pvQueue.add(x.target); pvSeen.unobserve(x.target); } });
-  if (pvQueue.size && !pvTimer) pvTimer = setTimeout(pvNext, 60);
+  if (pvQueue.size && !pvTimer) pvTimer = setTimeout(pvNext, 800); // tunggu aplikasi selesai dibuka
 });
 
 // Video digeser ke adegan lain: buat ulang thumbnail dari frame yang baru (hanya saat jeda)

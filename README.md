@@ -126,3 +126,5 @@ Setiap kali mengubah file, naikkan versi `CACHE` di `sw.js`. Kalau tidak, browse
 5. Isi `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di `supabase-config.js`, lalu naikkan versi cache di `sw.js`.
 
 `supabase.js` adalah `@supabase/supabase-js` 2.120.0 (UMD), disertakan agar aplikasi tetap jalan offline.
+
+Kuas (Mask, Retouch, Patch photo): `[` / `]` mengecilkan atau membesarkan ukuran, `Shift` + `[` / `]` mengubah hardness per 25%.

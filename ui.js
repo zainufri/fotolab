@@ -62,7 +62,7 @@ function bar() {
   $('#bar').replaceChildren(el('b', { textContent: `${n} selected` }),
     ...(p === 1 ? [btn('Copy', copy)] : []), ...(p && clip ? [btn('Paste', () => paste())] : []),
     ...(n ? [btn('Save', () => $('#export').click())] : []), btn('Delete', () => removePhotos(chosen(), [...vsel])),
-    btn('All', () => { visible().forEach(q => sel.add(q.id)); clips.forEach(c => vsel.add(c.item.id)); strip(); }),
+    btn('All', () => { visible().forEach(q => sel.add(q.id)); visibleClips().forEach(c => vsel.add(c.item.id)); strip(); }),
     btn('Cancel', () => { sel.clear(); vsel.clear(); selecting = false; strip(); cullUI(); }));
 }
 /* ---------- Hapus satu atau banyak foto ---------- */

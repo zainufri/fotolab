@@ -117,7 +117,19 @@ async function sync() {
 }
 
 /* ---------- Culling & filmstrip ---------- */
-const visible = () => photos.filter(p => (!album || p.albums.includes(album)) && (!filter.flag || (p.flag || 'U') === filter.flag) && (p.rating || 0) >= filter.star && (!filter.color || p.color === filter.color));
+// Urutan galeri & filmstrip; berlaku untuk foto dan video
+const SORTS = [['old', 'Oldest'], ['new', 'Newest'], ['name', 'Name'], ['type', 'Type']];
+let sortBy = 'old';
+try { const s = localStorage.getItem('fotolab-sort'); if (SORTS.some(x => x[0] === s)) sortBy = s; } catch {}
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+const ext = i => i.name.includes('.') ? i.name.split('.').pop().toLowerCase() : i.type || '';
+const bySort = (a, b) => sortBy === 'name' ? byName(a, b) || a.created - b.created
+  : sortBy === 'type' ? (!!a.video - !!b.video) || ext(a).localeCompare(ext(b)) || byName(a, b)
+  : sortBy === 'new' ? b.created - a.created : a.created - b.created;
+function setSort(v) { sortBy = v; try { localStorage.setItem('fotolab-sort', v); } catch {} strip(); }
+// video ikut filter album (clips diisi autosave.js)
+const visibleClips = () => clips.filter(c => !album || c.item.albums?.includes(album));
+const visible = () => photos.filter(p => (!album || p.albums.includes(album)) && (!filter.flag || (p.flag || 'U') === filter.flag) && (p.rating || 0) >= filter.star && (!filter.color || p.color === filter.color)).sort(bySort);
 const HEX = { 6: '#e55', 7: '#ec4', 8: '#5c5', 9: '#58e' };
 function mark(k, v) {
   if (!cur) return;
@@ -129,7 +141,8 @@ function mark(k, v) {
 strip = () => {
   const pickOf = (key, opts) => el('select', { onchange: e => { filter[key] = key === 'star' ? +e.target.value : e.target.value; strip(); } }, ...opts.map(([v, t]) => el('option', { value: v, textContent: t, selected: String(filter[key]) === String(v) })));
   const bar = el('div', { id: 'filter' }, pickOf('flag', [['','All flags'],['P','Pick'],['X','Reject'],['U','Unflagged']]),
-    pickOf('star', [0,1,2,3,4,5].map(n => [n, '★ ≥ '+n])), pickOf('color', [['','All colors'],['6','Red'],['7','Yellow'],['8','Green'],['9','Blue']]));
+    pickOf('star', [0,1,2,3,4,5].map(n => [n, '★ ≥ '+n])), pickOf('color', [['','All colors'],['6','Red'],['7','Yellow'],['8','Green'],['9','Blue']]),
+    el('select', { ariaLabel: 'Sort by', title: 'Sort by', onchange: e => setSort(e.target.value) }, ...SORTS.map(([v, t]) => el('option', { value: v, textContent: t, selected: v === sortBy }))));
   $('#strip').replaceChildren(bar, ...visible().map(p => {
     const t = el('div', { className: 'th' + (p === cur ? ' on' : '') + (sel.has(p.id) ? ' sel' : ''), title: p.name, onclick: e => {
       if (selecting || e.ctrlKey || e.metaKey) { sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); strip(); } else open(p);

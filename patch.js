@@ -234,11 +234,7 @@ overlay = screen => {
     const q = ptCorners().map(p => toScr(p)).map(([x, y]) => [x*W, y*H]);
     stroke(() => { q.forEach(p => og.lineTo(...p)); og.closePath(); });
     og.fillStyle = '#fff'; q.forEach(([x, y]) => { og.beginPath(); og.arc(x, y, 9*k, 0, 7); og.fill(); });
-  } else if (T.cursor2) {
-    const [u, v] = T.cursor2, s = toSrc([u, v]), R = T.psize/500 * Math.max(engine.base.width, engine.base.height);
-    const a = toScr(s), b = toScr([s[0] + R/engine.base.width, s[1]]), r = Math.hypot((b[0]-a[0])*W, (b[1]-a[1])*H);
-    stroke(() => og.arc(u*W, v*H, r, 0, 7));
-    og.setLineDash([4*k, 4*k]); stroke(() => og.arc(u*W, v*H, r*(1 - T.pfeather/100), 0, 7)); og.setLineDash([]);
+
   }
 };
 

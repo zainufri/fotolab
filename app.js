@@ -34,6 +34,9 @@ const draw = e => engine.render(e, makeLut(e.curves));
 function render() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!cur) return; draw(shown()); histogram(); }); }
 const hc = el('canvas', { width: 160, height: 100 }), hx = hc.getContext('2d', { willReadFrequently: true });
 function histogram() {
+  // membaca piksel dari GPU itu mahal: lewati kalau panel Histogram tertutup
+  const box = $('#histoBox');
+  if (box && !box.open) return;
   hx.drawImage(view, 0, 0, 160, 100);
   const d = hx.getImageData(0, 0, 160, 100).data, bins = [0,1,2].map(() => new Array(256).fill(0));
   for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) bins[k][d[i+k]]++;
