@@ -78,7 +78,7 @@ addEventListener('keydown', e => {
   else if (mod && k === 'y') run(() => step(1));
   else if (mod && !e.shiftKey && k === 'c') run(copy);
   else if (mod && !e.shiftKey && k === 'v') run(() => paste());
-  else if (mod && k === 'a') run(() => { visible().forEach(p => sel.add(p.id)); visibleClips().forEach(c => vsel.add(c.item.id)); strip(); });
+  else if (mod && k === 'a') run(() => { visible().forEach(p => sel.add(p.id)); clips.forEach(c => vsel.add(c.item.id)); strip(); });
   else if (mod && k === 's') run(() => $('#export').click());
   else if (mod && (k === '=' || k === '+')) run(() => zoomTo(ZOOM*1.4));
   else if (mod && k === '-') run(() => zoomTo(ZOOM/1.4));

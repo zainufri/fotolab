@@ -88,7 +88,7 @@ function setTheme(light) {
   document.querySelector('meta[name=theme-color]').content = light ? '#e9eaea' : '#0d0e0e';
   document.querySelector('meta[name=color-scheme]').content = light ? 'light' : 'dark';
   document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]').content = light ? 'default' : 'black-translucent';
-  themeBtn.title = themeBtn.ariaLabel = 'Change theme';
+  themeBtn.title = themeBtn.ariaLabel = light ? 'Switch to dark mode' : 'Switch to light mode';
   themeBtn.innerHTML = ico(light ? 'M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z' : 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.500 17.500L5 19');
   if (cur) { panel(); render(); } // gambar ulang kurva & histogram
   try { localStorage.setItem('fotolab-theme', light ? 'light' : 'dark'); } catch {}

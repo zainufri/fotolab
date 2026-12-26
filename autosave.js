@@ -125,13 +125,7 @@ closeVideo = () => { commitNow(); snapVideo(); saveStab(); saveDraft(false); raw
 const rawStrip = strip;
 strip = () => {
   rawStrip();
-  const vids = visibleClips();
-  $('#strip').append(...vids.map(c => videoTile(vid?.item.id === c.item.id ? vid.item : c.item)));
-  // urutan campuran foto + video diatur lewat CSS order, urutan DOM foto tetap (dipakai kode lain)
-  const tiles = [...$('#strip').querySelectorAll(':scope > .th')], photoList = visible();
-  const list = tiles.map((t, i) => ({ t, item: i < photoList.length ? photoList[i] : vids[i - photoList.length].item }));
-  list.forEach(x => x.t.dataset.id = x.item.id);
-  list.sort((a, b) => bySort(a.item, b.item)).forEach((x, i) => x.t.style.order = i + 1);
+  $('#strip').append(...clips.map(c => videoTile(vid?.item.id === c.item.id ? vid.item : c.item)));
 };
 
 // Kartu video di filmstrip & galeri. Ditambahkan paling akhir supaya urutan .th foto tidak bergeser.

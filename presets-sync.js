@@ -74,7 +74,6 @@ const PresetCloud = (() => {
     const mine = new Map((await DB.all('presets')).map(p => [p.id, p]));
     if (user?.id !== uidNow) return;
     const { map, base } = state.users[uidNow] ||= { map: {}, base: {} }; // map: id lokal -> id cloud
-    let changed = false; // gambar ulang panel hanya kalau ada yang berubah
     const gone = new Set(state.gone), taken = new Set(Object.values(map));
 
     // preset yang belum dikenal: sambungkan ke baris cloud yang isinya sama, kalau tidak ada buat id baru
@@ -100,21 +99,19 @@ const PresetCloud = (() => {
           if (packed(await DB.get('presets', id)) !== a || state.gone.includes(id)) { again = true; continue; }
           const p = { id, name: row.name, data: row.data }, i = presets.findIndex(x => x.id === id);
           await rawPut('presets', p);
-          changed = true;
           i < 0 ? presets.push(p) : presets[i] = p;
         }
         base[id] = b;
       } else if (local) { // dihapus di perangkat lain
         if (packed(await DB.get('presets', id)) !== a) { again = true; continue; }
         await rawDel('presets', id);
-        changed = true;
         const i = presets.findIndex(x => x.id === id);
         if (i >= 0) presets.splice(i, 1);
         delete map[id]; delete base[id];
       } else { delete map[id]; delete base[id]; }
       keep();
     }
-    keep(); if (changed) leftUI();
+    keep(); leftUI();
     say(`Synced ${new Date().toLocaleTimeString()} · ${Object.keys(map).length} presets`);
   }
   function syncNow() {

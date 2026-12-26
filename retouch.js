@@ -165,6 +165,8 @@ function paintBrush(pts) {
   og.save(); og.lineCap = og.lineJoin = 'round';
   og.strokeStyle = '#ff3b5c'; og.globalAlpha = .15 + .3*T.halpha/100; og.lineWidth = d;
   og.beginPath(); og.moveTo(...p[0]); p.forEach(q => og.lineTo(q[0] + .01, q[1])); og.stroke(); og.restore();
+  const [cx, cy] = p.at(-1), ring = r => Array.from({ length: 49 }, (_, i) => [(cx + Math.cos(i/48*2*Math.PI)*r)/ov.width, (cy + Math.sin(i/48*2*Math.PI)*r)/ov.height]);
+  vline(ring(d/2)); vline(ring(d/2 * (1 - T.hsoft/100)), [4, 4]); // ujung kuas dan batas bagian penuh
 }
 const brushOverlay = overlay;
 overlay = screen => {

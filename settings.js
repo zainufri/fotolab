@@ -129,7 +129,7 @@ function drawSettings() {
   dlg.scrollTop = top;
 }
 $('#sidetools').append(el('button', { id: 'setBtn', type: 'button', title: 'Settings', ariaLabel: 'Settings',
-  innerHTML: ico('M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM10.5 3h3l.5 2.3 1.6.9 2.2-.7 1.5 2.6-1.7 1.6v1.6l1.7 1.6-1.5 2.6-2.2-.7-1.6.9-.5 2.3h-3l-.5-2.3-1.6-.9-2.2.7-1.5-2.6 1.7-1.6v-1.6L4.7 8.1l1.5-2.6 2.2.7 1.6-.9z') + '<span>Settings</span>',
+  innerHTML: ico('M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4') + '<span>Settings</span>',
   onclick: () => { secs = sectionNames(); drawSettings(); dlg.showModal(); } }));
 new MutationObserver(() => document.querySelectorAll('#left details[data-sec]').forEach(d => d.classList.toggle('u-off', !!ui.off['left:' + d.dataset.sec])))
   .observe($('#left'), { childList: true, subtree: true });

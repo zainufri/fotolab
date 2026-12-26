@@ -3,7 +3,6 @@ const histo = $('#histo'), histoBox = el('details', { id: 'histoBox' }, el('summ
 histo.before(histoBox); histoBox.append(histo);
 try { histoBox.open = localStorage.getItem('fotolab-histo') === '1'; } catch {}
 histoBox.ontoggle = () => { try { localStorage.setItem('fotolab-histo', histoBox.open ? '1' : '0'); } catch {} };
-histoBox.addEventListener('toggle', () => histoBox.open && cur && histogram());
 
 const P = {
   drop: 'M12 3s7 7 7 11a7 7 0 0 1-14 0c0-4 7-11 7-11z',
