@@ -1,7 +1,10 @@
 /* ---------- Sinkron preset lewat Supabase (hanya preset, bukan foto) ----------
    Local-first: preset selalu tersimpan di IndexedDB, cloud menyusul saat login.
-   URL dan key ada di supabase-config.js. */
+   Anon / publishable key memang boleh publik (dijaga RLS);
+   JANGAN pernah menaruh service_role / secret key di sini. */
 const PresetCloud = (() => {
+  const SUPABASE_URL = 'https://enoyqscmrjrqjlkjeudv.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_xRwfqhZZs_oHhHa8UVzW4A_SPPcdCVD';
   const STATE = 'fotolab-cloud', TABLE = 'presets';
 
   try { localStorage.removeItem('fotolab-sync'); } catch {} // buang token GitHub dari versi lama
@@ -27,15 +30,7 @@ const PresetCloud = (() => {
   /* ----- Auth ----- */
   async function loginWithGoogle() {
     if (!client) throw new Error('Cloud sync is not set up.');
-    // jendela dibuka langsung saat diklik (sebelum await) supaya tidak diblokir browser.
-    // Editor tidak pernah dipindah ke Google, jadi video yang sudah diimpor tetap ada.
-    const win = openWindow('', 'fotolab-login', 'popup,width=480,height=640');
-    if (!win) throw new Error('Your browser blocked the sign-in window. Allow pop-ups for this site, then try again.');
-    try {
-      const { url } = check(await client.auth.signInWithOAuth({ provider: 'google',
-        options: { redirectTo: new URL('auth.html', location.href).href, skipBrowserRedirect: true } }));
-      win.location.href = url;
-    } catch (e) { win.close(); throw e; }
+    check(await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }));
   }
   async function logout() {
     if (client) check(await client.auth.signOut({ scope: 'local' }));
@@ -138,16 +133,13 @@ const PresetCloud = (() => {
     return x;
   });
 
-  function adopt(session) {
+  client?.auth.onAuthStateChange((event, session) => {
     const changed = (session?.user?.id ?? null) !== (user?.id ?? null);
     user = session?.user ?? null;
     if (!changed) return;
     // ditunda: memanggil client di dalam callback ini bisa membuatnya macet
     setTimeout(() => { listeners.forEach(cb => cb(user)); syncNow(); });
-  }
-  client?.auth.onAuthStateChange((event, session) => adopt(session));
-  // kabar dari auth.html: baca ulang sesi yang baru disimpan
-  if (client) new BroadcastChannel('fotolab-auth').onmessage = async () => adopt((await client.auth.getSession()).data.session);
+  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
   addEventListener('online', syncNow);
 
@@ -164,7 +156,7 @@ function syncPage() {
   const user = PresetCloud.currentUser();
   if (user) return [note(`Signed in as ${user.email}`), note('Presets sync to your account. Photos and videos stay on this device.'),
     el('div', { className: 'pick' }, btn('Sync Now', () => PresetCloud.syncNow()), btn('Logout', () => PresetCloud.logout().catch(fail))), status];
-  return [note('Sign in to sync presets between your devices. Sign in opens in a separate window, so your work stays open.'),
+  return [note('Sign in to sync presets between your devices. The page reloads, so imported videos need to be imported again.'),
     el('div', { className: 'pick' }, btn('Login with Google', () => PresetCloud.loginWithGoogle().catch(fail))), status];
 }
 PresetCloud.onAuthChange(() => { if (document.querySelector('#syncMsg')?.closest('dialog[open]')) drawSettings(); });
