@@ -17,7 +17,8 @@ const COPY = [
   ['Mask', 'Mask', [['All masks', '', 'masks'], ['Control points', '', 'upoints']]]
 ];
 const COPY_ITEMS = COPY.flatMap(c => c[2]);
-const healType = h => h.mode === 'teeth' ? 'teeth' : /^(push|slim|bloat)$/.test(h.mode) ? 'reshape' : !h.mode || h.mode === 'fill' || h.mode === 'heal2' ? 'healing' : 'skin';
+const healType = h => h.mode === 'patch' ? 'patch' // khusus fotonya sendiri: tidak ikut copy/sync/preset
+  : h.mode === 'teeth' ? 'teeth' : /^(push|slim|bloat)$/.test(h.mode) ? 'reshape' : !h.mode || h.mode === 'fill' || h.mode === 'heal2' ? 'healing' : 'skin';
 const extract = (e, names) => COPY_ITEMS.filter(i => names.includes(i[0])).reduce((o, [, keys, field, type]) => {
   for (const k of (keys || '').split(' ').filter(Boolean)) o.adj[k] = e.adj[k] ?? DEF[k] ?? 0;
   if (field) o.other[field] = structuredClone(e[field] ?? null);
@@ -220,7 +221,7 @@ function leftUI() {
       if (sel.size) await applyMany(p.data, 'Preset '+p.name);
       else if (cur) { await applyTo(cur, p.data, 'Preset '+p.name); render(); panel(); }
     }), more(p))),
-      el('div', { className: 'item two' }, btn('+ Preset', async () => { const g = cur && await choose('Save preset'), name = g && await ask('Preset name', ''); if (name) addPreset({ name, data: extract(cur.edit, g) }); }), btn('Import', () => file.click())), file),
+      el('div', { className: 'item two' }, btn('+ Preset', async () => { const g = cur && await choose('Save preset'), name = g && await ask('Preset name', ''); if (name) addPreset({ name, data: extract(cur.edit, g) }); }), btn('Load preset', () => file.click())), file),
     sec('Snapshot',
       ...(snaps.length ? [] : [el('p', { className: 'note', textContent: 'Save the current look to return to it later.' })]),
       ...snaps.map(s => item(btn(s.name, () => { commitNow(); restore(s.s); record(cur, 'Snapshot: ' + s.name); toast(`Applied ${s.name}`); }),

@@ -331,7 +331,7 @@ body.gal #strip:empty::before{content:'Drag photos or a video here, or import fr
 body.solo{display:block;padding:0}
 body.solo>:not(main):not(dialog):not(#toast):not(#orig){display:none!important}
 body.solo main{width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;background:#000}
-body.solo :is(#zoom,#cull,#cropbar,#ov,#tgrid,#pv){display:none!important}
+body.solo :is(#zoom,#cull,#cropbar,#ov,#ovs,#tgrid,#pv){display:none!important}
 body.solo #view{margin-block:auto}
 body.solo #soloX{display:block;position:absolute;z-index:9;top:calc(10px + env(safe-area-inset-top,0px));right:10px;width:40px;height:40px;border-radius:50%;background:#0009;color:#fff}
 body.dragging::after{content:'Drop to import';position:fixed;inset:8px;z-index:20;display:grid;place-items:center;border:2px dashed var(--tx);border-radius:18px;background:#000a;color:#fff;font-size:18px;pointer-events:none}
@@ -342,7 +342,7 @@ body.dragging::after{content:'Drop to import';position:fixed;inset:8px;z-index:2
 
 /* Import & Video: hanya di galeri (atau saat belum ada foto) */
 #adds{display:flex;flex-direction:column}
-body.has:not(.gal) #nav #adds{display:none}
+body:not(.gal) #nav #adds{display:none}
 @media(max-width:1099px){
 body.gal header{justify-self:stretch;justify-content:flex-start;gap:8px;flex-wrap:nowrap}
 body.gal header .mini{display:block}
@@ -447,3 +447,63 @@ body.gal #railx button:is([title=Snapshot],[title=History]),body:not(.gal) #rail
 .railmark{font-size:13px;font-weight:600;text-align:center}
 #nav .brand{width:auto}
 .rail .railmark{width:auto;height:auto}
+
+/* Preset: grid kartu, menu ⋯ menumpang di sudut gambar */
+#left .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px 8px;margin:2px 0 8px}
+#left .pgrid .item{display:block;position:relative;min-width:0;margin:0}
+#left .pgrid .item>button.pbtn{width:100%;padding:0;gap:5px;font-size:12px;text-align:left;background:none}
+#left .pgrid .pbtn .pthumb{aspect-ratio:4/3;object-fit:cover;background:var(--btn);flex:none}
+#left .pgrid .item>button.more{position:absolute;top:4px;right:4px;width:28px;min-width:0;height:28px;min-height:28px;border-radius:7px;font-size:16px;background:#000a;color:#fff}
+/* Color Match */
+#panel .cmadd{display:block;width:100%;min-height:40px;margin:6px 0}
+#panel .cmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin:8px 0}
+#panel .cmcard{display:flex;flex-direction:column;gap:4px;min-width:0;padding:3px;background:none;border:2px solid transparent;border-radius:9px;font-size:11px}
+#panel .cmcard.sel{border-color:var(--tx)}
+#panel .cmcard :is(img,i){display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:5px;background:var(--btn);font-style:normal;font-size:16px}
+#panel .cmcard span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#panel .cmacts{display:flex;gap:6px;margin:6px 0}
+#panel .cmacts button{flex:1;min-height:36px}
+#panel .stabgo{display:block;width:100%;min-height:40px;margin:6px 0}
+/* Settings: jarak aman dari status bar; di tablet jadi jendela bermargin, bukan layar penuh */
+#settings .head{padding-top:calc(env(safe-area-inset-top,0px) + 14px)}
+#settings nav{top:calc(env(safe-area-inset-top,0px) + 81px)}
+@media(min-width:701px){
+#settings{width:min(820px,calc(100vw - 48px));height:min(640px,calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 48px));max-height:none;margin:auto;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);padding:0 20px 20px;border:1px solid var(--ln);border-radius:16px}
+#settings[open]{grid-template-columns:160px minmax(0,1fr);column-gap:24px}
+#settings .head{padding-top:14px}
+#settings nav{top:81px}
+}
+#ovs{position:absolute;pointer-events:none;overflow:visible}
+
+/* ---------- Kartu simpan ---------- */
+dialog.sv,#dlg.sv{width:360px;max-width:calc(100% - 24px);max-height:calc(100% - 24px);overflow-y:auto;overscroll-behavior:contain;padding:16px;border-radius:16px;background:var(--pan)}
+.sv h3{margin:0 0 2px;font-size:16px}
+.sv-part{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--ln)}
+.sv-part[hidden],.sv input[hidden]{display:none}
+.sv-part h4{margin:0;font-size:12px;letter-spacing:.04em;text-transform:uppercase;opacity:.65}.sv-part h4::before{content:'▼ '}
+.sv p.sv-note{margin:0;font-size:12px;opacity:.65}
+.sv .seg button{min-height:36px}
+.sv input[type=text]{height:40px;box-sizing:border-box;width:100%;padding:0 12px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);font:inherit}
+.sv input[type=range]{width:100%}.sv output{align-self:flex-end;margin-bottom:-8px}
+.sv-chips{display:flex;gap:6px}
+.sv-chips button{flex:1;min-width:0;height:40px;padding:0;font-size:12px;background:none;border:1px solid var(--ln)}
+.sv .sv-chips button.on,.sv menu button.on{background:var(--tx);color:var(--pan);border-color:var(--tx)}
+.sv .sv-chips button:disabled{opacity:.7}
+.sv-preview{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:var(--bg);overflow-wrap:anywhere}
+.sv menu{margin:14px 0 0;padding:0}.sv menu button{min-height:44px;padding:0 18px}
+
+/* ---------- Workspace menyatu (layar lebar) ---------- */
+#docTab{display:none}
+@media(min-width:1100px){
+body:not(.gal) header{position:relative;justify-self:stretch;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:2px;height:71px;box-sizing:border-box;padding:16px;background:var(--pan);border:1px solid var(--ln);border-bottom:0;border-radius:16px 16px 0 0}
+body:not(.gal) header::before{content:'';position:absolute;left:12px;right:12px;top:12px;height:46px;border-radius:14px;background:var(--btn)}
+body:not(.gal) header>*,body:not(.gal) header #zoom>*{position:relative;z-index:1}
+body:not(.gal) header #zoom{display:contents}
+body:not(.gal) #docTab:not([hidden]){display:block;order:-3;min-width:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;height:38px;line-height:38px;padding:0 14px;margin-right:8px;border-radius:10px;background:#0d0e0e;color:#fff;font-weight:700}
+body.light:not(.gal) #docTab,.light body:not(.gal) #docTab{background:#161717}
+body:not(.gal) header #z1{margin-left:auto;order:1}
+body:not(.gal) header #moreBtn,body:not(.gal) header #fs{order:2}
+body:not(.gal) header #export{order:9;margin-left:6px;height:38px}
+body:not(.gal) main{margin:-8px 1px 0;border:solid var(--pan);border-width:0 12px 12px;border-radius:0 0 16px 16px;box-shadow:0 0 0 1px var(--ln);clip-path:inset(0 -1px -1px -1px round 0 0 16px 16px)}
+body:not(.gal) .doc{display:none}
+}

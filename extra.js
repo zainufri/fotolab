@@ -109,7 +109,7 @@ function drawTGrid() {
   tCanvas.width = view.offsetWidth; tCanvas.height = view.offsetHeight;
   gridLines(tCanvas.getContext('2d'), tCanvas.width, tCanvas.height);
 }
-const inTransform = e => e.target.type === 'range' && e.target.closest('details')?.firstChild.textContent === 'Transform';
+const inTransform = e => e.target.type === 'range' && ['Perspective', 'Fisheye & lens'].includes(e.target.closest('details')?.firstChild.textContent);
 for (const type of ['pointerdown', 'input']) $('#panel').addEventListener(type, e => {
   if (!inTransform(e)) return;
   clearTimeout(tHide); tBusy = true; drawTGrid();
@@ -124,8 +124,8 @@ panel = () => { tPanel(); drawTGrid(); };
 new ResizeObserver(drawTGrid).observe(stage);
 const tCrop = TABS.Crop;
 TABS.Crop = () => {
-  const list = tCrop(), t = list.find(d => d.firstChild.textContent === 'Transform');
-  if (t) t.firstChild.after(el('nav', {}, btn('Keep grid on', () => { tGrid = !tGrid; panel(); }, tGrid)));
+  const list = tCrop(), t = list.find(d => d.firstChild.textContent === 'Perspective');
+  if (t && !onPts()) t.querySelector(':scope > nav').after(el('nav', {}, btn('Keep grid on', () => { tGrid = !tGrid; panel(); }, tGrid)));
   return list;
 };
 

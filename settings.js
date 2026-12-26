@@ -3,7 +3,7 @@ const UI_KEY = 'fotolab-ui';
 let ui = { off: {}, order: [], auto: false };
 try { ui = { ...ui, ...JSON.parse(localStorage.getItem(UI_KEY)) }; } catch {}
 const uiSave = () => { try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch {} };
-const tabOrder = () => [...new Set([...ui.order.filter(t => TABS[t]), ...Object.keys(TABS)])];
+const tabOrder = () => [...new Set([...ui.order.filter(t => Object.keys(TABS).includes(t)), ...Object.keys(TABS)])];
 const tabName = t => ICON[t]?.[0] || t;
 const barItems = () => [...document.querySelectorAll('header > *, #zoom > button, #moreMenu > button')]
   .filter(b => (b.id || b.title) && !['tLeft', 'export', 'moreBtn', 'zoom', 'adds'].includes(b.id));
@@ -15,7 +15,7 @@ function applyUI() {
   const keys = Object.keys(TABS), order = tabOrder();
   [...$('#tabs').children].forEach((b, i) => { b.style.order = order.indexOf(keys[i]); b.classList.toggle('u-off', !!ui.off['tab:' + keys[i]]); });
   document.querySelectorAll('#left details[data-sec]').forEach(d => d.classList.toggle('u-off', !!ui.off['left:' + d.dataset.sec]));
-  document.querySelectorAll('#panel details').forEach(d => d.classList.toggle('u-off', !!ui.off[`sec:${tab}:${d.firstChild.textContent}`]));
+  document.querySelectorAll('#panel details').forEach(d => d.classList.toggle('u-off', !!ui.off[`sec:${tab === 'Point' ? 'Effects' : tab}:${d.firstChild.textContent}`]));
   const kind = tab === 'Heal' ? 'rt:' : tab === 'Mask' ? 'mk:' : null;
   if (!kind) return;
   const tools = [...document.querySelectorAll('#panel .tools button')];
@@ -134,3 +134,28 @@ $('#sidetools').append(el('button', { id: 'setBtn', type: 'button', title: 'Sett
 new MutationObserver(() => document.querySelectorAll('#left details[data-sec]').forEach(d => d.classList.toggle('u-off', !!ui.off['left:' + d.dataset.sec])))
   .observe($('#left'), { childList: true, subtree: true });
 followSystem(); panel(); applyUI();
+
+/* ---------- Point jadi bagian lipat di tab Effects ---------- */
+// Mode 'Point' tetap ada (dipakai untuk ketuk/geser titik di foto), hanya tombol tabnya yang hilang
+delete TABS.Point; delete ui.off['tab:Point'];
+const fxOnly = TABS.Effects;
+const fxWithPoints = () => {
+  const [points, ...rest] = upPanel();
+  const box = sec('Point adjust', ...[...points.children].slice(1), ...rest);
+  box.ontoggle = () => {
+    if (!box.isConnected || box.open === (tab === 'Point')) return;
+    box.open ? opened.add('Point adjust') : opened.delete('Point adjust');
+    panel();
+  };
+  return [...fxOnly(), box];
+};
+TABS.Effects = fxWithPoints;
+Object.defineProperty(TABS, 'Point', { value: fxWithPoints, writable: true, configurable: true, enumerable: false });
+const pointPanel = panel;
+panel = () => {
+  if (tab === 'Effects' || tab === 'Point') tab = opened.has('Point adjust') ? 'Point' : 'Effects';
+  pointPanel();
+  if (tab === 'Point') $('#tabs').children[Object.keys(TABS).indexOf('Effects')]?.classList.add('on');
+  if (cur) render();
+};
+panel();

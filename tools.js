@@ -64,6 +64,19 @@ function maskAlpha(m, W, H, raster) {
 
 /* ---------- Kanvas interaktif ---------- */
 const ov = el('canvas', { id: 'ov' }), og = ov.getContext('2d');
+// Lapisan vektor di atas overlay: nomor, pin, dan garis seleksi tetap tajam saat di-zoom
+const ovs = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); ovs.id = 'ovs'; ovs.toggleAttribute('hidden', true);
+const vec = (tag, attrs, text) => { const e = document.createElementNS(ovs.namespaceURI, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; ovs.append(e); return e; };
+const vunit = () => ov.width / ((parseFloat(ov.style.width) || ov.width) * (window.ZOOM || 1)); // satuan per 1 px layar
+function vline(pts, dash = []) { // titik 0..1 terhadap overlay
+  const u = vunit(), d = 'M' + pts.map(p => (p[0]*ov.width).toFixed(2) + ' ' + (p[1]*ov.height).toFixed(2)).join('L');
+  for (const [c, w] of [['#000a', 3.5], ['#fff', 1.5]]) vec('path', { d, fill: 'none', stroke: c, 'stroke-width': w*u, 'stroke-dasharray': dash.map(v => v*u).join(' '), 'stroke-linejoin': 'round' });
+}
+function vdot(p, r, fill, text) {
+  const u = vunit(), x = p[0]*ov.width, y = p[1]*ov.height, ink = fill === '#fff' ? '#000' : '#fff';
+  vec('circle', { cx: x, cy: y, r: r*u, fill, stroke: ink, 'stroke-width': 2*u });
+  if (text) vec('text', { x, y, dy: '.35em', fill: ink, stroke: 'none', 'font-size': 11*u, 'font-weight': 600, 'font-family': 'system-ui', 'text-anchor': 'middle' }, text);
+}
 $('main').insertBefore(ov, $('#view').nextSibling);
 const T = { mask: 0, tool: 'brush', op: 1, size: 5, alpha: 100, soft: 50, halpha: 100, hsoft: 50, heal: true, source: null, offset: null, picking: false, colorPick: false, ratio: 0, guide: 'thirds', gturn: 0, show: true };
 const turnMap = ([x, y], k) => [[x, y], [y, 1-x], [1-x, 1-y], [1-y, x]][k & 3];
@@ -122,9 +135,12 @@ function guidePaths(mode, w, h, turn = 0) {
 }
 function overlay(screen) {
   const on = cur && ['Mask', 'Point', 'Heal', 'Crop'].includes(tab);
-  ov.hidden = !on; if (!on) return;
+  ov.hidden = !on; ovs.toggleAttribute('hidden', !on); ovs.replaceChildren(); if (!on) return;
   Object.assign(ov.style, { left: view.offsetLeft+'px', top: view.offsetTop+'px', width: view.offsetWidth+'px', height: view.offsetHeight+'px' });
   const W = ov.width = view.offsetWidth * Math.min(4, window.ZOOM || 1), H = ov.height = view.offsetHeight * Math.min(4, window.ZOOM || 1);
+  for (const k of ['left', 'top', 'width', 'height', 'transform']) ovs.style[k] = ov.style[k];
+  ovs.setAttribute('viewBox', `0 0 ${ov.width} ${ov.height}`); ovs.setAttribute('preserveAspectRatio', 'none');
+  if (ov.nextSibling !== ovs) ov.after(ovs);
   og.strokeStyle = '#fff'; og.lineWidth = 1.5;
   if (screen?.length) { og.beginPath(); screen.forEach(p => og.lineTo(p[0]*W, p[1]*H)); og.stroke(); }
   if (tab !== 'Crop' || onPts()) return;

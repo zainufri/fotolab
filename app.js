@@ -131,7 +131,7 @@ const TABS = {
     sec('Sharpening', ...many([['sharp','Amount',0,100],['srad','Radius',0,100],['sdetail','Detail',0,100],['smask','Masking',0,100]])),
     sec('Noise reduction', ...many([['nrl','Luminance',0,100],['nrc','Color',0,100]]))],
   Optics: () => [
-    sec('Transform', ...many([['distortion','Distortion'],['vertical','Vertical'],['horizontal','Horizontal'],['rotate','Rotate'],['aspect','Aspect'],['scale','Scale'],['offx','Offset X'],['offy','Offset Y']]), slider('defringe','Defringe',0,100)),
+    sec('Transform', ...many([['vertical','Vertical'],['horizontal','Horizontal'],['rotate','Rotate'],['aspect','Aspect'],['scale','Scale'],['offx','Offset X'],['offy','Offset Y']])),
     sec('Calibration', ...many([['cst','Shadows tint'],['rh','Red hue'],['rs','Red saturation'],['gh','Green hue'],['gs','Green saturation'],['bh','Blue hue'],['bs','Blue saturation']]))],
   'Tahap 2': () => ['Masking','Heal / Clone','Crop','Culling','Copy-Paste / Sync','Preset JSON','History'].map(t => el('button', { textContent: t, disabled: true }))
 };
@@ -208,7 +208,7 @@ async function remove() {
 }
 
 /* ---------- Ekspor resolusi penuh ---------- */
-$('#export').onclick = () => (sel.size || cur) && $('#dlg').showModal();
+$('#export').onclick = () => openPhotoSave();
 async function renderFile(p, type, q, long, name) {
   let ex;
   try {
@@ -248,13 +248,13 @@ $('#dlg').onclose = async () => {
   if (exporting) return;
   exporting = true; flush();
   const list = sel.size ? photos.filter(p => sel.has(p.id)) : [cur];
-  const type = $('#fmt').value, q = $('#q').value / 100, long = +$('#size').value;
+  const { type, long } = photoOpt, q = photoOpt.q / 100;
   const files = [], failed = [], used = new Set();
   for (const [i, p] of list.entries()) {
     toast(`Preparing ${i+1} of ${list.length}`);
     try {
       if (!(await DB.get('blobs', p.blobId))) throw new Error('original file is missing, import it again');
-      const base = await exportName(p, i);
+      const base = await exportName(p, i, list.length > 1);
       let name = base, n = 2; while (used.has(name)) name = `${base}-${n++}`; used.add(name);
       files.push(await renderFile(p, type, q, long, name));
     } catch (e) { failed.push(`${p.name}: ${e.message}`); }

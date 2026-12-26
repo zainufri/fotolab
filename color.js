@@ -141,10 +141,10 @@ overlay = screen => {
   healOverlay(screen);
   if (!cur || tab !== 'Heal' || !T.source) return;
   const [x, y] = toScr(T.source), X = x*ov.width, Y = y*ov.height;
+  const u = vunit(), d = [[1,0],[-1,0],[0,1],[0,-1]].map(([dx, dy]) => `M${X+dx*7*u} ${Y+dy*7*u}L${X+dx*18*u} ${Y+dy*18*u}`).join('');
   for (const [c, w] of [['#000a', 4], ['#fff', 1.5]]) {
-    og.strokeStyle = c; og.lineWidth = w; og.beginPath(); og.arc(X, Y, 12, 0, 7);
-    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { og.moveTo(X+dx*7, Y+dy*7); og.lineTo(X+dx*18, Y+dy*18); }
-    og.stroke();
+    const a = { fill: 'none', stroke: c, 'stroke-width': w*u };
+    vec('circle', { cx: X, cy: Y, r: 12*u, ...a }); vec('path', { d, ...a });
   }
 };
 

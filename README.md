@@ -24,11 +24,12 @@ Dibuat dengan HTML, CSS, dan JavaScript murni, tanpa framework dan tanpa proses 
 - Perspektif 4 titik untuk meluruskan bidang, ada di tab Optics bersama transformasi lensa
 
 **Video (Color Grader & Film Look)**
-- Buka satu klip `.mp4`, `.mov`, atau `.webm` (tombol **Video** atau seret ke jendela). Dukungan codec mengikuti browser
+- Impor satu atau banyak klip `.mp4`, `.mov`, atau `.webm` (tombol **Video** atau seret ke jendela). Dukungan codec mengikuti browser
 - Semua penyesuaian warna, LUT, efek, crop, perspektif, serta mask linear/radial berjalan per frame
 - Retouch dan mask kuas tidak tersedia untuk video
+- Ekspor banyak video sekaligus: centang beberapa video lalu **Save**. Direkam satu per satu, tiap klip dengan grading dan trim-nya sendiri. Foto dan video disimpan terpisah, tidak bisa digabung dalam satu ekspor
 - Bar pemutaran dengan timeline, trim dengan pegangan awal/akhir yang diseret di timeline (atau tombol In/Out), dan mute. Export MP4 atau WebM (tergantung browser) lewat MediaRecorder, berjalan seukuran durasi klip
-- Klip, grading, trim, dan posisi terakhir disimpan otomatis di perangkat (satu video). Tombol Close menghapus simpanan tersebut
+- Klip, grading, trim, dan posisi terakhir disimpan otomatis di perangkat untuk tiap video. Tombol Close hanya menutup; hapus lewat ikon tempat sampah
 - Pintasan: `Spasi` putar/jeda, `←`/`→` geser satu frame (`Shift` satu detik), `I`/`O` trim, `M` mute, `J` peringatan clipping
 
 **Alur kerja**
@@ -39,7 +40,7 @@ Dibuat dengan HTML, CSS, dan JavaScript murni, tanpa framework dan tanpa proses 
 - Galeri dengan rasio asli foto, ukuran thumbnail bisa diatur (slider, `Ctrl`+scroll, cubit, `+`/`-`), serta hapus satu atau banyak foto sekaligus
 - Bar kiri, bar kanan, dan filmstrip bisa ditarik untuk diubah ukurannya (klik dua kali untuk reset)
 - Mode layar penuh
-- Ekspor JPEG, PNG, atau WebP, satuan maupun banyak sekaligus, dengan pola nama file
+- Ekspor JPEG, PNG, atau WebP, satuan maupun banyak sekaligus. Nama file bisa asli atau diganti, dengan tambahan Edit, Date, Album, dan Number
 
 ## Menjalankan secara lokal
 
@@ -102,6 +103,7 @@ Nama database (`fotolab`) dipertahankan agar data lama tetap terbaca.
 | `workflow.js` | History, album, preset, culling |
 | `ui.js`, `skin.js`, `icons.js`, `layout.js`, `panels.js`, `crop.js` | Antarmuka |
 | `video.js` | Mode video: pemutar dan export |
+| `save.js` | Kartu simpan foto & video, penamaan file |
 | `gesture.js`, `view.js` | Zoom, gestur, shortcut, perbandingan |
 | `sw.js`, `manifest.json` | PWA dan cache offline |
 
@@ -114,3 +116,13 @@ Setiap kali mengubah file, naikkan versi `CACHE` di `sw.js`. Kalau tidak, browse
 ## Masalah yang diketahui
 
 - Di layar lebar, tombol Menu tersembunyi sehingga bar culling (termasuk Compare, Sync, dan Virtual copy) tidak bisa dibuka.
+
+## Sinkronisasi preset (Supabase)
+
+1. Buat project di Supabase, lalu jalankan `supabase_presets.sql` di SQL Editor.
+2. Google Cloud Console: buat OAuth Client ID (Web). Isi *Authorized redirect URI* dengan `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. Supabase > Authentication > Providers > Google: aktifkan, tempel Client ID dan Secret (secret hanya disimpan di dashboard).
+4. Authentication > URL Configuration: isi Site URL dan Redirect URLs dengan alamat aplikasi persis (misalnya `https://domain.com/`), dan tambahkan juga alamat `auth.html` (`https://domain.com/auth.html`) ke Redirect URLs.
+5. Isi `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di `supabase-config.js`, lalu naikkan versi cache di `sw.js`.
+
+`supabase.js` adalah `@supabase/supabase-js` 2.120.0 (UMD), disertakan agar aplikasi tetap jalan offline.

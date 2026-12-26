@@ -32,29 +32,3 @@ wipe.onkeydown = e => { const d = { ArrowLeft: -.02, ArrowRight: .02 }[e.key]; i
 new ResizeObserver(layoutWipe).observe(stage);
 zoombar.append(zb('z1', 'Actual pixels (100%)', '1:1', () => cur && zoomTo(view.width / (view.offsetWidth * devicePixelRatio))));
 addEventListener('keydown', e => { if (e.key === 'Escape' && split) { split = false; render(); } });
-
-/* ---------- Pola nama file ---------- */
-const pattern = el('input', { type: 'text', id: 'pattern' }), sample = el('p', { className: 'note' });
-try { pattern.value = localStorage.getItem('fotolab-pattern') || '{name}-edit'; } catch { pattern.value = '{name}-edit'; }
-$('#dlg menu').before(el('label', {}, 'File name. Tokens: {name} {date} {album} {seq:001}', pattern), sample);
-const albumName = p => (albums.find(a => a.id === album && p.albums.includes(a.id)) || albums.find(a => p.albums.includes(a.id)))?.name || '';
-function fillName(p, i, date) {
-  const base = p.name.replace(/\.\w+$/, '');
-  const out = pattern.value.replace(/\{(name|date|tanggal|album|namaalbum|seq|urutan)(?::(\d+))?\}/gi, (_, k, pad) => {
-    k = k.toLowerCase();
-    if (k === 'name') return base;
-    if (k === 'date' || k === 'tanggal') return date;
-    if (k === 'album' || k === 'namaalbum') return albumName(p);
-    return String(i + 1).padStart(pad ? pad.length : 1, '0');
-  });
-  return out.replace(/[\\/:*?"<>|]+/g, '-').replace(/([_ -])[_ -]+/g, '$1').replace(/^[_ .-]+|[_ .-]+$/g, '') || base;
-}
-async function exportName(p, i) { // tanggal dari EXIF, cadangan: tanggal file
-  const f = await DB.get('blobs', p.blobId);
-  const m = (await f.slice(0, 131072).text()).match(/((?:19|20)\d\d):([01]\d):([0-3]\d) \d\d:\d\d:\d\d/);
-  const d = new Date(f.lastModified || p.created), pad = n => String(n).padStart(2, '0');
-  return fillName(p, i, m ? m.slice(1, 4).join('-') : `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`);
-}
-const preview = () => { const p = sel.size ? chosen()[0] : cur; if (p) exportName(p, 0).then(n => sample.textContent = 'Example: ' + n + '.' + $('#fmt').value.split('/')[1].replace('jpeg', 'jpg')); };
-pattern.oninput = () => { try { localStorage.setItem('fotolab-pattern', pattern.value); } catch {} preview(); };
-$('#export').addEventListener('click', preview); $('#fmt').addEventListener('change', preview);

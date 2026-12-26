@@ -5,7 +5,7 @@ const tooling = () => ['Mask', 'Point', 'Heal', 'Crop'].includes(tab) || onPts()
 function place() {
   const mx = Math.max(0, (view.offsetWidth*ZOOM - stage.clientWidth)/2), my = Math.max(0, (view.offsetHeight*ZOOM - stage.clientHeight)/2);
   zx = Math.min(mx, Math.max(-mx, zx)); zy = Math.min(my, Math.max(-my, zy));
-  view.style.transform = ov.style.transform = `translate(${zx}px,${zy}px) scale(${ZOOM})`;
+  view.style.transform = ov.style.transform = ovs.style.transform = `translate(${zx}px,${zy}px) scale(${ZOOM})`;
   $('#zfit').textContent = ZOOM === 1 ? 'Fit' : Math.round(ZOOM*100) + '%';
 }
 function zoomTo(z, cx, cy) { // titik di bawah kursor tetap di tempat
@@ -78,13 +78,13 @@ addEventListener('keydown', e => {
   else if (mod && k === 'y') run(() => step(1));
   else if (mod && !e.shiftKey && k === 'c') run(copy);
   else if (mod && !e.shiftKey && k === 'v') run(() => paste());
-  else if (mod && k === 'a') run(() => { visible().forEach(p => sel.add(p.id)); vsel = !!videoItem(); strip(); });
+  else if (mod && k === 'a') run(() => { visible().forEach(p => sel.add(p.id)); clips.forEach(c => vsel.add(c.item.id)); strip(); });
   else if (mod && k === 's') run(() => $('#export').click());
   else if (mod && (k === '=' || k === '+')) run(() => zoomTo(ZOOM*1.4));
   else if (mod && k === '-') run(() => zoomTo(ZOOM/1.4));
   else if (mod && k === '0') run(fit);
   else if (!range && (k === 'arrowleft' || k === 'arrowright')) run(() => go(k === 'arrowleft' ? -1 : 1));
-  else if (k === 'delete' && (cur || vsel)) run(remove);
+  else if (k === 'delete' && (cur || vsel.size)) run(remove);
   else if (e.code === 'Space' && !e.target.matches('button')) run(() => space = true);
 });
 addEventListener('keyup', e => { if (e.code === 'Space') space = false; });

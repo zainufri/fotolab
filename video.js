@@ -56,12 +56,17 @@ function loop(now) {
 }
 
 /* ---------- Stabilisasi ---------- */
-const stabOpt = { smooth: 30, maxZoom: 1.25, lock: false, bypass: false, rs: 0, dir: 'down' };
+const STAB_DEF = { on: true, mode: 'similarity', smooth: 1, strength: 100, autoZoom: true, maxZoom: 1.2, rs: 0, dir: 'down' };
+const stabOpt = { ...STAB_DEF }; // smooth = radius Gaussian dalam detik, sama rasanya di 30 atau 60 fps
 const READOUT = { down: [0, 1, 'Top to bottom'], up: [0, -1, 'Bottom to top'], right: [1, 0, 'Left to right'], left: [-1, 0, 'Right to left'] };
-const resolveStab = () => { const s = vid.stab; Object.assign(s, Stab.solve(s.C, s.W, s.H, stabOpt)); };
+let keepStab = () => {}; // diisi autosave.js
+const resolveStab = () => {
+  const s = vid.stab, o = stabOpt;
+  Object.assign(s, Stab.solve(s.C, s.W, s.H, { radius: Math.round(o.smooth * s.fps), strength: o.strength / 100, maxZoom: o.maxZoom, autoZoom: o.autoZoom, lock: o.mode === 'translation' }));
+};
 Engine.prototype.stab = () => { // di prototype: tetap ada bila engine dibuat ulang
   const s = vid?.stab, v = vid?.el;
-  if (!s || stabOpt.bypass) return null;
+  if (!s || !stabOpt.on) return null;
   const i = !v.paused && v.mt !== undefined ? Math.round(v.mt * s.fps) : Math.floor(v.currentTime * s.fps + .01);
   const at = n => s.list[Math.max(0, Math.min(s.list.length - 1, n))];
   return { Cur: at(i), Prev: at(i - 1), Next: at(i + 1), zoom: s.zoom, ratio: stabOpt.rs, dir: READOUT[stabOpt.dir].slice(0, 2) };
@@ -70,7 +75,11 @@ function measureFps(v) { // browser tidak memberi fps: putar sebentar, hitung da
   if (!v.requestVideoFrameCallback) return Promise.resolve(30);
   return new Promise(ok => {
     let first, fps = 30;
-    const done = () => { clearTimeout(timer); v.pause(); ok([23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 120].find(r => Math.abs(r - fps) / r < .0006) || [24, 25, 30, 50, 60, 120].find(r => Math.abs(r - fps) / r < .04) || fps); };
+    const done = () => { // dibulatkan ke laju standar TERDEKAT (30 jangan terbaca 29.97)
+      clearTimeout(timer); v.pause();
+      const near = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60, 120].reduce((a, b) => Math.abs(b - fps) < Math.abs(a - fps) ? b : a);
+      ok(Math.abs(near - fps) / near < .04 ? near : fps);
+    };
     const timer = setTimeout(done, 3000);
     const tick = (_, m) => {
       first ||= m;
@@ -94,7 +103,7 @@ async function analyze() {
     document.body.append(v);
     const loaded = wait('loadeddata'); v.src = owner.url; v.load(); await loaded;
     const fps = await measureFps(v), dur = owner.el.duration, N = Math.max(1, Math.floor(dur * fps + .01));
-    const k = Math.min(1, 360 / Math.max(v.videoWidth, v.videoHeight));
+    const k = Math.min(1, 400 / Math.max(v.videoWidth, v.videoHeight));
     const W = c.width = Math.round(v.videoWidth * k), H = c.height = Math.round(v.videoHeight * k);
     const g = c.getContext('2d', { willReadFrequently: true }), moves = [null];
     let prev;
@@ -109,7 +118,7 @@ async function analyze() {
     }
     if (!stop && vid === owner) {
       if (N > 1 && !moves.some(Boolean)) toast('Not enough detail to track this clip');
-      else { owner.stab = { C: Stab.trajectory(moves), W, H, fps }; resolveStab(); }
+      else { owner.stab = { C: Stab.trajectory(moves), W, H, fps, total: moves.length - 1, tracked: moves.filter(Boolean).length }; resolveStab(); stabOpt.on = true; opened.add('Stabilize'); keepStab(); }
     }
   } catch (e) { toast('Analysis failed: ' + e.message); }
   finally {
@@ -117,25 +126,48 @@ async function analyze() {
     if (vid === owner) { panel(); render(); }
   }
 }
+function stabStatus() { // bukti bahwa analisis benar-benar menghasilkan koreksi
+  const s = vid.stab, avg = s.list.reduce((t, [x, y]) => t + Math.hypot(x, y), 0) / s.list.length * 100;
+  const hint = !stabOpt.on ? 'Stabilizer is off: you are seeing the original.'
+    : s.tracked < s.total * .7 ? 'Many frames had too little detail to track, so some shake may remain.'
+    : avg < .15 ? 'Very little shake found, so the change is subtle.'
+    : stabOpt.autoZoom && s.zoom >= stabOpt.maxZoom - .001 ? 'Raise Max zoom to correct more shake.' : 'Play the video to see the result.';
+  return `${s.total + 1} frames analyzed, ${s.tracked}/${s.total} tracked, ${s.fps} fps. Auto-scale ${s.zoom.toFixed(2)}×, average shift ${avg.toFixed(2)}%. ${hint}`;
+}
 function stabSection() {
+  const title = 'Stabilize';
+  if (!vid.stab) {
+    const start = btn('Analyze video', analyze); start.className = 'stabgo';
+    return sec(title, note('Reduces camera shake. Analyze once, then adjust the result live.'), start);
+  }
+  const status = note(stabStatus());
+  const refresh = () => { resolveStab(); status.textContent = stabStatus(); render(); keepStab(); };
   const range = (key, label, min, max, step, fmt) => {
     const out = el('output', { value: fmt(stabOpt[key]) });
     const input = el('input', { type: 'range', min, max, step, value: stabOpt[key], ariaLabel: label });
-    input.oninput = () => { stabOpt[key] = +input.value; out.value = fmt(stabOpt[key]); resolveStab(); render(); };
-    return el('label', { className: 'sl' }, label, out, input);
+    input.oninput = () => { stabOpt[key] = +input.value; out.value = fmt(stabOpt[key]); refresh(); };
+    return el('div', { className: 'sl' }, el('span', { textContent: label }), out, input);
   };
-  const check = (key, label) => {
-    const input = el('input', { type: 'checkbox', checked: stabOpt[key] });
-    input.onchange = () => { stabOpt[key] = input.checked; resolveStab(); render(); };
-    return el('label', { className: 'check' }, input, label);
-  };
+  const mode = el('div', { className: 'how' }, ...[['similarity', 'Similarity'], ['translation', 'Translation only']].map(([v, t]) => {
+    const b = btn(t, () => { stabOpt.mode = v; resolveStab(); panel(); render(); keepStab(); }, stabOpt.mode === v);
+    b.title = v === 'similarity' ? 'Correct position, rotation, and scale' : 'Correct position only';
+    return b;
+  }));
+  const zoomMax = range('maxZoom', 'Max zoom', 1, 1.3, .01, v => Math.round(v * 100) + '%');
+  zoomMax.inert = !stabOpt.autoZoom;
   const dir = el('select', { ariaLabel: 'Readout direction' }, ...Object.entries(READOUT).map(([value, d]) => el('option', { value, textContent: d[2], selected: value === stabOpt.dir })));
-  dir.onchange = () => { stabOpt.dir = dir.value; render(); };
-  return sec('Stabilize', row(btn(vid.stab ? 'Analyze again' : 'Analyze Video', analyze)),
-    ...(vid.stab ? [range('smooth', 'Smoothness', 10, 60, 1, String), range('maxZoom', 'Max Zoom', 1, 1.5, .01, v => v.toFixed(2) + '×'),
-      range('rs', 'Rolling Shutter', 0, 1, .05, v => v ? v.toFixed(2) : 'Off'), el('label', {}, 'Readout direction ', dir),
-      check('lock', 'Lock Rotation'), check('bypass', 'Bypass')] : [note('Reduces camera shake. The frame is zoomed slightly to hide the edges.')]));
+  dir.onchange = () => { stabOpt.dir = dir.value; render(); keepStab(); };
+  return sec(title,
+    switch_('Enable stabilizer', stabOpt.on, v => { stabOpt.on = v; status.textContent = stabStatus(); render(); keepStab(); }),
+    mode,
+    range('smooth', 'Smoothing', .2, 3, .1, v => v.toFixed(1) + ' s'),
+    range('strength', 'Strength', 0, 100, 1, v => v + '%'),
+    switch_('Auto-zoom to hide edges', stabOpt.autoZoom, v => { stabOpt.autoZoom = v; zoomMax.inert = !v; refresh(); }),
+    zoomMax, status,
+    more('Rolling shutter', range('rs', 'Correction', 0, 1, .05, v => v ? v.toFixed(2) : 'Off'), el('label', {}, 'Readout direction ', dir)),
+    el('div', { className: 'acts' }, btn('Reset settings', () => { Object.assign(stabOpt, STAB_DEF); resolveStab(); panel(); render(); keepStab(); }), btn('Re-analyze', analyze)));
 }
+opened.add('Stabilize'); // terbuka sejak awal: tanpa ini panel menutupnya tiap digambar ulang
 const vCrop = TABS.Crop;
 TABS.Crop = () => isVideo() && vid && !onPts() ? [stabSection(), ...vCrop()] : vCrop();
 
@@ -244,7 +276,8 @@ async function openVideo(file) {
   const edit = newEdit();
   cur = { id: uid(), video: true, name: file.name, type: file.type, w: v.videoWidth, h: v.videoHeight, created: Date.now(), edit, albums: album ? [album] : [], virtual: false };
   vid = { el: v, url, item: cur, in: 0, out: v.duration, muted: false, audio: null };
-  sel.clear(); vsel = false; split = false; selecting = false; T.mask = 0; T.shape = -1; T.ratio = 0; T.flip = false; T.source = T.offset = null; editPts = false;
+  Object.assign(stabOpt, STAB_DEF); // setelan klip sebelumnya tidak terbawa
+  sel.clear(); vsel.clear(); split = false; selecting = false; T.mask = 0; T.shape = -1; T.ratio = 0; T.flip = false; T.source = T.offset = null; editPts = false;
   if (tab === 'Heal') tab = 'Light';
   setMode('edit'); fit();
   engine.setVideo(v, ...sized(PREVIEW_MAX));
@@ -274,18 +307,16 @@ function closeVideo() {
   document.body.classList.remove('video', 'has'); vbar.hidden = true;
   if (cur?.video) cur = null;
 }
-async function askClose() {
-  vid.el.pause();
-  if (!await ask('Close this video? Its auto-saved edit will be deleted.')) return;
-  closeVideo(); dropDraft(); const p = visible()[0] || photos[0];
-  if (p) await open(p); else { panel(); strip(); leftUI(); }
+async function askClose() { // klip dan editnya tetap tersimpan; hapus lewat ikon tempat sampah
+  closeVideo(); const p = visible()[0] || photos[0];
+  if (p) await open(p); else { setMode('gal'); panel(); strip(); leftUI(); }
 }
 
 /* ---------- Sambungan ke aplikasi ---------- */
 const vinput = $('#vfile'), vlabel = vinput.parentElement;
 const placeImport = () => importBtn.after(vlabel);
 placeImport(); [roomy, phone, zoomTop].forEach(m => m.addEventListener('change', placeImport));
-vinput.onchange = () => { const f = vinput.files[0]; vinput.value = ''; if (f) openVideo(f); };
+vinput.onchange = () => { const list = [...vinput.files]; vinput.value = ''; addVideos(list); };
 /* ---------- Seret & lepas foto / video ---------- */
 let inner = false; // gambar dari halaman ini sendiri tidak diimpor lagi
 addEventListener('dragstart', () => inner = true); addEventListener('dragend', () => inner = false);
@@ -294,15 +325,14 @@ addEventListener('dragover', e => { e.preventDefault(); if (!inner && e.dataTran
 addEventListener('dragleave', e => { if (!e.relatedTarget) dropping(false); });
 addEventListener('drop', async e => {
   e.preventDefault(); dropping(false);
-  if (inner || vexp) return;
+  if (inner || vexp || document.querySelector('#vprog')) return;
   const files = [...e.dataTransfer.files], gallery = document.body.classList.contains('gal');
   const pics = files.filter(f => /^image\/(jpeg|png|webp)$/.test(f.type));
   const clips = files.filter(f => f.type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(f.name));
   if (!pics.length && !clips.length) return toast('Drop a JPEG, PNG, WebP, MP4, MOV, or WebM file');
   if (pics.length) await $('#file').onchange({ target: { files: pics, value: '' } });
-  if (clips.length) await openVideo(clips[0]);
+  if (clips.length) await addVideos(clips);
   if (gallery) $('#mGal').onclick();
-  if (clips.length > 1) toast('Only one video is kept, so the first one was imported');
 });
 
 const vOpen = open;
@@ -322,14 +352,14 @@ function snapVideo() {
   t.getContext('2d').drawImage(view, 0, 0, t.width, t.height);
   engine.clip = c; paintRender();
   vid.item.thumb = t.toDataURL('image/jpeg', .8);
-  const img = $('#strip .vth img'); if (img) img.src = vid.item.thumb;
+  const img = $('#strip .vth.on img'); if (img) img.src = vid.item.thumb;
 }
 snap = () => { // thumbnail tidak boleh ikut peringatan clipping
   if (isVideo()) return snapVideo();
   const c = engine.clip; engine.clip = false; vSnap(); engine.clip = c; if (c) render();
 };
 const vThumb = refreshThumb; refreshThumb = async p => { if (!p.video) return vThumb(p); };
-const vRemove = remove; remove = () => isVideo() && !sel.size && !vsel ? askClose() : vRemove();
+const vRemove = remove; remove = () => isVideo() && !sel.size && !vsel.size ? removePhotos([], [vid.item.id]) : vRemove();
 const vRender = render; render = () => { if (!vexp) vRender(); };
 const vMode = setMode; setMode = m => { if (m === 'gal') vid?.el.pause(); vMode(m); };
 
@@ -378,45 +408,131 @@ function audioGraph() { // sekali per elemen video: speaker (bisa mute) + jalur 
   } catch { return null; }
 }
 
-function exportDialog() {
+let batch = null; // antrean export: { stop, go }
+
+// ids = klip yang diekspor; satu klip = antrean berisi satu
+function exportDialog(ids = [vid.item.id]) {
   const mime = pickMime();
   if (!mime) return toast('This browser can’t export video');
-  vid.el.pause();
-  const long = Math.max(vid.el.videoWidth, vid.el.videoHeight);
-  const res = el('select', { ariaLabel: 'Resolution' }, ...[[4096, 'Source'], [1920, '1080p'], [1280, '720p']].filter(([n]) => n === 4096 || n < long).map(([v, t]) => el('option', { value: v, textContent: t, selected: v === (touch && long > 1920 ? 1920 : 4096) })));
-  const rate = el('select', { ariaLabel: 'Quality' }, ...[[.2, 'High'], [.12, 'Medium'], [.07, 'Small file']].map(([v, t]) => el('option', { value: v, textContent: t })));
-  const d = el('dialog', {}, el('label', {}, 'Resolution', res), el('label', {}, 'Quality', rate),
-    el('p', { className: 'note', textContent: `${mime.includes('mp4') ? 'MP4' : 'WebM'} · ${clock(vid.out - vid.in)} · takes as long as the clip. Keep this tab in front.` }),
-    el('menu', {}, btn('Cancel', () => d.close()), btn('Export', () => { d.close(); startExport(+res.value, +rate.value, mime); }, true)));
+  vid?.el.pause(); saveDraft();
+  const list = clips.filter(c => ids.includes(c.item.id));
+  if (!list.length) return;
+  const long = Math.max(...list.map(c => Math.max(c.item.w, c.item.h)));
+  const total = list.reduce((t, c) => t + c.out - c.in, 0);
+  const o = videoOpt, save = () => writeOpt('torro-save-video', o);
+  const sizes = [[4096, 'Source'], [1920, '1080p'], [1280, '720p']].filter(([n]) => n === 4096 || n < long);
+  const picked = () => sizes.some(([n]) => n === o.res) ? o.res : 4096;
+  const estimate = svNote('');
+  const sum = () => { // perkiraan dari bitrate yang dipakai saat merekam
+    const bytes = list.reduce((t, c) => { const s = Math.min(1, picked() / Math.max(c.item.w, c.item.h)); return t + (videoBits(c.item.w * s, c.item.h * s, o.rate) + 192000) * (c.out - c.in) / 8; }, 0);
+    estimate.textContent = `Up to about ${Math.max(1, Math.round(bytes / 1e6))} MB in total`;
+  };
+  sum();
+  const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+  const naming = namePart('video', list.map(c => c.item), videoDate, () => ext);
+  const many = list.length > 1, label = many ? `Save ${list.length} videos` : 'Save video';
+  const d = el('dialog', { className: 'sv' }, svHead(label, `${ext.toUpperCase()} · ${clock(total)}${many ? ' total, saved one by one' : ''}. Keep this tab in front.`),
+    svPart('Resolution', svSeg('Resolution', sizes, picked(), v => { o.res = v; save(); sum(); })),
+    svPart('Quality', svSeg('Quality', [[.2, 'High'], [.12, 'Medium'], [.07, 'Small file']], o.rate, v => { o.rate = v; save(); sum(); }), estimate),
+    naming.node,
+    el('menu', {}, btn('Cancel', () => d.close()), btn(label, () => { d.close(); exportVideos(list.map(c => c.item.id), picked(), o.rate, mime); }, true)));
+  d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+}
+const videoBits = (w, h, bpp) => Math.round(Math.min(40e6, Math.max(2e6, w * h * 30 * bpp)));
+
+async function exportVideos(ids, max, bpp, mime) {
+  if (batch) return;
+  const job = batch = { stop: '', go: null };
+  const back = { clip: vid?.item.id, photo: vid ? null : cur, mode, sel: [...sel], vsel: [...vsel] };
+  const title = el('p'), pct = el('b'), prog = el('progress', { max: 1, value: 0 });
+  const go = btn('Continue', () => job.go?.(), true); go.hidden = true;
+  const d = el('dialog', { id: 'vprog', oncancel: e => { e.preventDefault(); cancelExport(); } }, title, prog, el('menu', {}, btn('Cancel', () => cancelExport()), go));
+  Object.assign(job, { pct, prog, button: go });
+  document.body.append(d); d.showModal();
+  const share = touch && !!navigator.canShare; // HP: dibagikan sekaligus di akhir
+  const files = [], failed = [], used = new Set();
+  const lock = await navigator.wakeLock?.request('screen').catch(() => null); // layar jangan mati di tengah antrean
+  for (const [i, id] of ids.entries()) {
+    if (job.stop) break;
+    const name = clips.find(c => c.item.id === id)?.item.name || 'video';
+    title.replaceChildren(ids.length > 1 ? `Exporting video ${i + 1} of ${ids.length} ` : 'Exporting video ', pct, el('br'), el('small', { textContent: name }));
+    pct.textContent = '0%'; prog.value = 0;
+    try {
+      if (!await openClip(id)) throw new Error('the clip couldn’t be opened');
+      if (job.stop) break;
+      const item = clips.find(c => c.item.id === id).item;
+      const file = await recordClip(max, bpp, mime, used, buildName(nameOpt.video, item, await videoDate(item), i, ids.length > 1));
+      files.push(file);
+      if (!share) await download([file]); // langsung diunduh, jadi tidak hilang kalau antrean berhenti
+    } catch (e) { if (!job.stop) failed.push(`${name}: ${e.message}`); }
+  }
+  lock?.release(); batch = null; d.close(); d.remove();
+  try { // kembali ke yang dibuka sebelum export
+    if (back.photo) await open(back.photo); else if (back.clip) await openClip(back.clip);
+    back.sel.forEach(id => sel.add(id)); back.vsel.forEach(id => vsel.add(id)); // membuka klip mengosongkan pilihan
+    setMode(back.mode); strip();
+  } catch (e) { toast(e.message); }
+  exportDone(files, failed, ids.length, job.stop, share);
+}
+
+function exportDone(files, failed, total, stopped, share) {
+  if (!files.length && !failed.length) return toast(stopped || 'Export cancelled');
+  const canShare = files.length && navigator.canShare?.({ files });
+  const count = total > 1 ? `${files.length} of ${total} videos` : files.length ? 'Video' : 'No video';
+  const lines = [...files.map(f => `${f.name} · ${(f.size / 1e6).toFixed(1)} MB`), ...failed.map(f => `Failed: ${f}`)];
+  const d = el('dialog', {}, el('p', { textContent: `${count} ${share ? 'ready to save' : 'saved'}` }), ...(stopped ? [el('p', { className: 'note', textContent: stopped })] : []),
+    ...lines.map(t => el('p', { className: 'note', textContent: t })),
+    el('menu', {}, btn('Close', () => d.close()),
+      ...(files.length ? [btn(share ? 'Download' : 'Download again', () => download(files))] : []),
+      ...(canShare ? [btn('Share', () => navigator.share({ files }).catch(e => e.name !== 'AbortError' && download(files)), true)] : [])));
   d.onclose = () => d.remove(); document.body.append(d); d.showModal();
 }
 
-async function startExport(max, bpp, mime) {
+// iPad/iPhone hanya mengizinkan putar bersuara dari ketukan: kalau ditolak, minta satu ketukan
+async function allowPlayback(audio) {
+  const v = vid.el;
+  const attempt = async () => {
+    const resumed = audio?.ac.resume(), played = v.play();
+    let timer;
+    const late = new Promise(ok => timer = setTimeout(ok, 800, false));
+    const ok = await Promise.race([Promise.all([resumed, played]).then(() => true, () => false), late]);
+    clearTimeout(timer); v.pause();
+    return ok;
+  };
+  if (await attempt() || batch.stop) return;
+  const job = batch;
+  await new Promise(ok => {
+    job.button.hidden = false;
+    job.go = () => { job.go = null; job.button.hidden = true; if (job.stop) return ok(); attempt().then(ok); };
+  });
+}
+
+// rekam klip yang sedang terbuka, hasilnya File
+async function recordClip(max, bpp, mime, used, base) {
   const v = vid.el, audio = audioGraph();
-  // dipanggil langsung dari ketukan: buka izin putar untuk iPad
-  audio?.ac.resume(); v.play().catch(() => {}); v.pause(); // jeda langsung, jangan sampai menyusul play() di bawah
   if (!audio) toast('Exporting without sound: audio isn’t available');
-  const pct = el('b', { textContent: '0%' }), prog = el('progress', { max: 1, value: 0 });
-  const d = el('dialog', { id: 'vprog', oncancel: e => { e.preventDefault(); cancelExport(); } }, el('p', {}, 'Exporting video ', pct), prog, el('menu', {}, btn('Cancel', () => cancelExport())));
-  document.body.append(d); d.showModal();
-  const job = vexp = { d, pct, prog, rec: null, chunks: [], cancelled: false, done: false };
-  try {
-    engine.setVideo(v, ...sized(max));
-    v.pause();
-    if (Math.abs(v.currentTime - vid.in) > .001) { const s = once(v, 'seeked'); v.currentTime = vid.in; await s; }
-    if (vexp !== job) return;
-    paintFrame();
-    const stream = view.captureStream();
-    if (audio) audio.rec.stream.getAudioTracks().forEach(t => stream.addTrack(t));
-    job.stream = stream;
-    job.rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.round(Math.min(40e6, Math.max(2e6, view.width * view.height * 30 * bpp))), audioBitsPerSecond: 192000 });
-    job.rec.ondataavailable = e => e.data.size && job.chunks.push(e.data);
-    job.rec.onerror = e => cancelExport('Export failed: ' + (e.error?.message || 'recorder error'));
-    job.rec.onstop = () => saveExport(job, mime);
-    job.rec.start(1000);
-    await v.play();
-    job.started = true;
-  } catch (e) { cancelExport('Export failed: ' + e.message); }
+  await allowPlayback(audio);
+  if (batch.stop) throw new Error(batch.stop);
+  return new Promise(async (ok, no) => {
+    const job = vexp = { pct: batch.pct, prog: batch.prog, rec: null, chunks: [], cancelled: false, done: false, ok, no, used, base };
+    try {
+      engine.setVideo(v, ...sized(max));
+      v.pause();
+      if (v.seeking || Math.abs(v.currentTime - vid.in) > .001) { const s = once(v, 'seeked'); v.currentTime = vid.in; await s; }
+      if (vexp !== job) return;
+      paintFrame();
+      const stream = view.captureStream();
+      if (audio) audio.rec.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+      job.stream = stream;
+      job.rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: videoBits(view.width, view.height, bpp), audioBitsPerSecond: 192000 });
+      job.rec.ondataavailable = e => e.data.size && job.chunks.push(e.data);
+      job.rec.onerror = e => vexp === job && dropJob(new Error(e.error?.message || 'recorder error'));
+      job.rec.onstop = () => saveExport(job, mime);
+      job.rec.start(1000);
+      await v.play();
+      job.started = true;
+    } catch (e) { if (vexp === job) dropJob(e); }
+  });
 }
 function exportTick() {
   const p = Math.min(1, Math.max(0, (vid.el.currentTime - vid.in) / (vid.out - vid.in)));
@@ -430,36 +546,52 @@ function finishExport() {
 }
 function endExport() { // kembalikan pratinjau
   const job = vexp; if (!job) return; vexp = null;
-  job.d.close(); job.d.remove(); job.stream?.getVideoTracks().forEach(t => t.stop());
+  job.stream?.getVideoTracks().forEach(t => t.stop());
   vid.el.pause(); engine.setVideo(vid.el, ...sized(PREVIEW_MAX)); vid.el.currentTime = vid.in; syncBar(); render();
 }
-function cancelExport(message = 'Export cancelled') {
-  if (!vexp) return;
-  vexp.cancelled = true;
-  if (vexp.rec && vexp.rec.state !== 'inactive') vexp.rec.stop();
-  endExport(); toast(message);
+function dropJob(error) { // gagalkan klip yang sedang direkam
+  const job = vexp; if (!job) return;
+  job.cancelled = true;
+  if (job.rec && job.rec.state !== 'inactive') job.rec.stop();
+  endExport(); job.no(error);
+}
+function cancelExport(message = 'Export cancelled') { // menghentikan seluruh antrean
+  if (!batch) return;
+  batch.stop ||= message; batch.go?.();
+  dropJob(new Error(message));
 }
 function saveExport(job, mime) {
   if (job.cancelled) return;
   const type = mime.split(';')[0], ext = type.split('/')[1];
-  const file = new File(job.chunks, `${cur.name.replace(/\.\w+$/, '')}-grade.${ext}`, { type });
+  let name = job.base, n = 2; while (job.used.has(name)) name = `${job.base}-${n++}`; job.used.add(name);
+  const file = new File(job.chunks, `${name}.${ext}`, { type });
   endExport();
-  if (!file.size) return toast('Export produced an empty file');
-  const url = URL.createObjectURL(file);
-  const save = () => { const a = el('a', { href: url, download: file.name }); document.body.append(a); a.click(); a.remove(); };
-  save();
-  const d = el('dialog', {}, el('p', { textContent: `${file.name} · ${(file.size / 1e6).toFixed(1)} MB` }), el('menu', {},
-    btn('Close', () => d.close()), btn('Download again', save),
-    ...(navigator.canShare?.({ files: [file] }) ? [btn('Share', () => navigator.share({ files: [file] }).catch(() => {}), true)] : [])));
-  d.onclose = () => { d.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
-  document.body.append(d); d.showModal();
+  file.size ? job.ok(file) : job.no(new Error('export produced an empty file'));
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
-  if (vexp) cancelExport('Export stopped: the tab went to the background'); else vid?.el.pause();
+  if (batch) cancelExport('Export stopped: the tab went to the background'); else vid?.el.pause();
 });
-// Tombol Save / Ctrl+S membuka export video, bukan export foto
+// Tombol Save / Ctrl+S: pilihan menentukan jenisnya; foto dan video tidak pernah diekspor bersamaan
+const photoDialog = () => openPhotoSave();
+function mixedDialog() {
+  const p = sel.size, v = vsel.size;
+  const pick = fn => () => { d.close(); fn(); };
+  const d = el('dialog', { onclose: () => d.remove() }, el('p', { textContent: 'Photos and videos are saved separately' }),
+    el('p', { className: 'note', textContent: 'Choose which to save first. Your selection stays, so you can save the rest afterwards.' }),
+    el('menu', {}, btn('Cancel', () => d.close()), btn(`Save ${p} photo${p > 1 ? 's' : ''}`, pick(photoDialog), true), btn(`Save ${v} video${v > 1 ? 's' : ''}`, pick(() => exportDialog([...vsel])), true)));
+  document.body.append(d); d.showModal();
+}
 addEventListener('click', e => {
-  if (!isVideo() || !e.target.closest?.('#export')) return;
-  e.stopImmediatePropagation(); exportDialog();
+  if (!e.target.closest?.('#export')) return;
+  const run = sel.size && vsel.size ? mixedDialog : vsel.size ? () => exportDialog([...vsel]) : isVideo() ? (sel.size ? photoDialog : () => exportDialog()) : null;
+  if (!run) return; // hanya foto: ditangani app.js
+  e.stopImmediatePropagation(); run();
 }, true);
+
+/* ---------- Tab nama file di header ---------- */
+const docTab = el('div', { id: 'docTab', hidden: true });
+$('header').prepend(docTab);
+const tabPanel = panel;
+panel = () => { tabPanel(); docTab.textContent = cur?.name || ''; docTab.title = cur ? `${cur.name}, ${cur.w} × ${cur.h} px` : ''; docTab.hidden = !cur; };
+panel();

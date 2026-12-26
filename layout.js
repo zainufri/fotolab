@@ -1,5 +1,5 @@
 // Layout ala Lightroom: semua edit dalam satu panel, rail tool di paling kanan
-const opened = new Set(['Skin Tone', 'Light', 'Presence', 'Tone', 'Color', 'White balance', 'Color mixer', 'Perspective', 'Grid', 'Transform', 'Fisheye & lens', 'LUT (.cube)', 'Masks', 'Draw', 'Apply with', 'Shapes', 'Ratio', 'Rotate', 'Heal', 'Select area', 'Adjust', 'Control points', 'Adjust point']);
+const opened = new Set(['Light', 'Presence', 'Tone', 'Color', 'White balance', 'Color mixer', 'Color grading', 'Perspective', 'Masks', 'Draw', 'Apply with', 'Shapes', 'Ratio', 'Rotate', 'Heal', 'Select area', 'Adjust', 'Control points', 'Adjust point']);
 function keepOpen() { // ingat section mana yang terbuka
   document.querySelectorAll('#panel details').forEach(d => {
     const t = d.firstChild.textContent; d.open = opened.has(t);

@@ -145,17 +145,22 @@ async function cmStore(id, title, src, ref) {
   await DB.put('blobs', text, 'lut:' + id); LUTS.set(id, { ...parseCube(text), id });
   engine.lk = null; // tekstur LUT harus diunggah ulang
 }
+function cmThumb(bmp) { // gambar kecil referensi, supaya hasil match mudah dikenali
+  const c = el('canvas', { width: 120, height: 80 }), k = Math.max(120 / bmp.width, 80 / bmp.height);
+  c.getContext('2d').drawImage(bmp, (120 - bmp.width * k) / 2, (80 - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
+  return c.toDataURL('image/jpeg', .7);
+}
 async function cmApply(file) {
   if (!cur || !file) return;
   if (cur.edit.adj.bw) return toast('Turn off Black & White first');
   const target = cur;
   try {
-    const bmp = await decode(file), img = cmSample(bmp, bmp.width, bmp.height); bmp.close();
+    const bmp = await decode(file), img = cmSample(bmp, bmp.width, bmp.height), thumb = cmThumb(bmp); bmp.close();
     if (cur !== target) return;
     const ref = CM.stats(cmTrimBars(img)), src = CM.stats(cmSource());
     const id = uid(), name = 'Match · ' + file.name.replace(/\.\w+$/, '').slice(0, 24);
     await cmStore(id, name, src, ref);
-    localStorage.setItem('fotolab-luts', JSON.stringify([...lutList(), { id, name, match: true }]));
+    localStorage.setItem('fotolab-luts', JSON.stringify([...lutList(), { id, name, match: true, thumb }]));
     cmLast = { id, src, ref, title: name };
     cur.edit.lutId = id; cur.edit.adj.lutamt = 80; changed(); panel(); render();
     toast('Look applied. Adjust Intensity for strength.');
@@ -185,20 +190,35 @@ async function cmDownload() { // intensitas saat ini ikut dipanggang ke file
 const cmInput = el('input', { type: 'file', accept: 'image/*', hidden: true });
 cmInput.onchange = () => { const f = cmInput.files[0]; cmInput.value = ''; cmApply(f); };
 document.body.append(cmInput);
-opened.add('Color Match');
 const cmTab = TABS.Color;
 TABS.Color = () => {
-  const list = cmTab(), active = lutList().find(l => l.id === cur.edit.lutId);
+  const list = cmTab(), matches = lutList().filter(l => l.match), active = matches.find(l => l.id === cur.edit.lutId);
   const check = (key, label) => {
     const input = el('input', { type: 'checkbox', checked: cmOpt[key] });
     input.onchange = () => { cmOpt[key] = input.checked; cmRebuild(); };
     return el('label', { className: 'check' }, input, label);
   };
+  const pick = id => () => { cur.edit.lutId = id; changed(); panel(); render(); };
+  const card = (label, id, pic) => {
+    const on = (active?.id ?? null) === id;
+    const b = el('button', { type: 'button', className: 'cmcard' + (on ? ' sel' : ''), title: label, ariaPressed: String(on), onclick: pick(id) },
+      pic ? el('img', { src: pic, alt: '' }) : el('i', { textContent: id ? 'Aa' : '⊘' }), el('span', { textContent: label }));
+    return b;
+  };
+  const add = btn(matches.length ? '+ New reference photo' : 'Choose reference photo', () => cmInput.click());
+  add.className = 'cmadd';
   const section = sec('Color Match',
-    row(btn('Choose reference image', () => cmInput.click()), ...(active?.match ? [btn('Download .cube', cmDownload)] : [])),
-    check('split', 'Split shadows / highlights'), check('histogram', 'Match contrast curve'),
-    note('Copies the color mood of a film still or photo. It is saved as a LUT below; Intensity sets the strength.'));
+    note('Give your photo the colors of another photo or film still.'), add,
+    ...(matches.length ? [el('div', { className: 'cmgrid' }, card('Off', null),
+      ...matches.map(l => card(l.name.replace(/^Match · /, ''), l.id, l.thumb)))] : []),
+    ...(active && LUTS.has(active.id) ? [slider('lutamt', 'Strength', 0, 100),
+      // opsi hanya berpengaruh pada match yang dibuat di sesi ini
+      ...(cmLast?.id === active.id ? [check('split', 'Match shadows and highlights separately'), check('histogram', 'Match contrast too')] : []),
+      el('div', { className: 'cmacts' }, btn('Download .cube', cmDownload), btn('Delete', () => removeLut(active.id)))] : []));
   const i = list.findIndex(d => d.firstChild?.textContent === 'LUT (.cube)');
   list.splice(i < 0 ? list.length : i, 0, section);
+  // Skin Tone jarang dipakai: taruh sesudah LUT
+  const s = list.findIndex(d => d.firstChild?.textContent === 'Skin Tone');
+  if (s >= 0) { const [skin] = list.splice(s, 1); list.splice(list.findIndex(d => d.firstChild?.textContent === 'LUT (.cube)') + 1, 0, skin); }
   return list;
 };

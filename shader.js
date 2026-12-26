@@ -2,7 +2,7 @@
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}`;
 const FLOATS = 'halhue halsat exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill fisheye vhi vx vy vmode gthresh gspread lutamt lsize gblend gbal skL skSh skMid skHi skC skH skA skShow'.split(' ');
 const FS = `precision highp float;varying vec2 v;uniform sampler2D img,lut;uniform vec2 res;uniform float px;
-uniform float ${FLOATS};uniform float gseed,clipw,u_stabScale,u_readoutRatio;uniform vec3 u_stabCur,u_stabPrev,u_stabNext;uniform vec2 u_readoutDir;uniform mat3 wbm,mwb[4];uniform sampler2D msk;uniform float u_aspect,u_upShow;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform int u_upCount;uniform vec2 u_upPos[8],u_upSigma[8];uniform float u_upRadius[8];uniform vec3 u_upColor[8],u_upAdj[8];uniform float angle,turn,ov,A,oa,mirror,kal;uniform vec2 flip;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
+uniform float ${FLOATS};uniform float gseed,clipw,u_stabScale,u_readoutRatio;uniform vec4 u_stabCur,u_stabPrev,u_stabNext;uniform vec2 u_readoutDir;uniform mat3 wbm,mwb[4];uniform sampler2D msk;uniform float u_aspect,u_upShow;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform int u_upCount;uniform vec2 u_upPos[8],u_upSigma[8];uniform float u_upRadius[8];uniform vec3 u_upColor[8],u_upAdj[8];uniform float angle,turn,ov,A,oa,mirror,kal;uniform vec2 flip;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
 const vec3 W=vec3(.2126,.7152,.0722);
 float L(vec3 c){return dot(c,W);}
 vec3 hue(float h){return clamp(abs(fract(h+vec3(0,2./3.,1./3.))*6.-3.)-1.,0.,1.);}
@@ -129,9 +129,11 @@ void main(){
  if(u_stabScale>0.){
   // rolling shutter: waktu baris relatif terhadap baris tengah (= waktu frame yang terukur)
   float al=u_readoutRatio*dot(u-.5,u_readoutDir);
-  vec3 st=mix(u_stabCur,al<0.?u_stabPrev:u_stabNext,abs(al));
-  vec2 sp=(u-.5)*vec2(A,1)/u_stabScale;float sc=cos(st.z),ss=sin(st.z);
-  u=mat2(sc,-ss,ss,sc)*sp/vec2(A,1)+.5-st.xy;}
+  vec4 st=mix(u_stabCur,al<0.?u_stabPrev:u_stabNext,abs(al));
+  vec2 sp=(u-.5)*vec2(A,1)/(u_stabScale*exp(st.w));float sc=cos(st.z),ss=sin(st.z);
+  u=mat2(sc,-ss,ss,sc)*sp/vec2(A,1)+.5-st.xy;
+  // auto-zoom dimatikan: bagian di luar frame asli tampil hitam, bukan piksel tepi yang melar
+  if(u.x<0.||u.y<0.||u.x>1.||u.y>1.){gl_FragColor=vec4(0,0,0,1);return;}}
  vec3 o=S(u),c=o;
  // noise reduction
  if(nrl>0.){vec3 s=vec3(0);float t=0.;for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){vec3 n=S(u+vec2(x,y)*px/res);float w=exp(-abs(L(n)-L(o))/(.02+nrl*.1));s+=n*w;t+=w;}c=mix(c,s/t,nrl);}
@@ -369,7 +371,7 @@ class Engine {
     } else g.uniform1f(this.u('lutamt'), 0);
     if (a.bw) g.uniform1f(this.u('lutamt'), 0);
     const st = this.live && this.stab?.(); // koreksi frame yang tampil + tetangganya
-    for (const k of ['Cur', 'Prev', 'Next']) g.uniform3fv(this.u('u_stab' + k), st ? st[k] : [0, 0, 0]);
+    for (const k of ['Cur', 'Prev', 'Next']) g.uniform4fv(this.u('u_stab' + k), st ? st[k] : [0, 0, 0, 0]);
     g.uniform1f(this.u('u_stabScale'), st ? st.zoom : 0); g.uniform1f(this.u('u_readoutRatio'), st ? st.ratio : 0);
     g.uniform2fv(this.u('u_readoutDir'), st ? st.dir : [0, 1]);
     const B = this.base; g.uniform2f(this.u('res'), B.width, B.height); g.uniform1f(this.u('px'), Math.max(B.width, B.height) / 2048);

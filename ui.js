@@ -55,24 +55,24 @@ function toggle(p, range) {
   else sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id);
   anchor = p; strip();
 }
-let vsel = false;
-const videoItem = () => vid?.item || draft?.item;
+let vsel = new Set(), clips = []; // video tercentang; daftar klip (diisi autosave.js)
+const videoItem = () => vid?.item || clips[0]?.item;
 function bar() {
-  const p = chosen().length, n = p + (vsel ? 1 : 0); $('#bar').hidden = !n;
+  const p = chosen().length, n = p + vsel.size; $('#bar').hidden = !n;
   $('#bar').replaceChildren(el('b', { textContent: `${n} selected` }),
     ...(p === 1 ? [btn('Copy', copy)] : []), ...(p && clip ? [btn('Paste', () => paste())] : []),
-    ...(p ? [btn('Save', () => $('#export').click())] : []), btn('Delete', () => removePhotos(chosen(), vsel)),
-    btn('All', () => { visible().forEach(q => sel.add(q.id)); vsel = !!videoItem(); strip(); }),
-    btn('Cancel', () => { sel.clear(); vsel = false; selecting = false; strip(); cullUI(); }));
+    ...(n ? [btn('Save', () => $('#export').click())] : []), btn('Delete', () => removePhotos(chosen(), [...vsel])),
+    btn('All', () => { visible().forEach(q => sel.add(q.id)); clips.forEach(c => vsel.add(c.item.id)); strip(); }),
+    btn('Cancel', () => { sel.clear(); vsel.clear(); selecting = false; strip(); cullUI(); }));
 }
 /* ---------- Hapus satu atau banyak foto ---------- */
-async function removePhotos(list, video = false) {
-  const item = video ? videoItem() : null, all = item ? [...list, item] : list;
+async function removePhotos(list, ids = []) {
+  const videos = clips.filter(c => ids.includes(c.item.id)).map(c => c.item), all = [...list, ...videos];
   if (!all.length || !await ask(all.length > 1 ? `Delete ${all.length} items?` : `Delete ${all[0].name}?`)) return;
   // selesaikan simpan yang tertunda dulu, supaya foto terhapus tidak tertulis lagi
   commitNow(); flush(); clearTimeout(snapT); snapT = 0;
-  const lost = list.includes(cur) || !!(item && cur?.video);
-  if (item) { if (vid) closeVideo(); dropDraft(); vsel = false; }
+  const lost = list.includes(cur) || !!(cur?.video && ids.includes(cur.id));
+  for (const { id } of videos) { if (vid?.item.id === id) closeVideo(); dropClip(id); vsel.delete(id); }
   for (const p of list) {
     await DB.del('photos', p.id); photos = photos.filter(q => q !== p); sel.delete(p.id);
     if (!photos.some(q => q.blobId === p.blobId)) await DB.del('blobs', p.blobId);
@@ -80,11 +80,11 @@ async function removePhotos(list, video = false) {
   if (!sel.size) selecting = false;
   if (lost) {
     cur = null; document.body.classList.remove('has'); panel();
-    const next = visible()[0] || photos[0]; if (next) await open(next);
+    const next = visible()[0] || photos[0]; if (next) await open(next); else if (clips[0]) await openClip(clips[0].item.id);
   }
   strip(); cullUI();
 }
-remove = () => removePhotos(sel.size || vsel ? chosen() : cur ? [cur] : [], vsel);
+remove = () => removePhotos(sel.size || vsel.size ? chosen() : cur ? [cur] : [], [...vsel]);
 
 const baseStrip = strip;
 strip = () => {
@@ -93,7 +93,7 @@ strip = () => {
   document.querySelectorAll('.th').forEach((t, i) => {
     const p = list[i];
     t.onclick = e => {
-      if (e.ctrlKey || e.metaKey || e.shiftKey || selecting || (mode === 'gal' && (sel.size || vsel))) return toggle(p, e.shiftKey);
+      if (e.ctrlKey || e.metaKey || e.shiftKey || selecting || (mode === 'gal' && (sel.size || vsel.size))) return toggle(p, e.shiftKey);
       setMode('edit'); open(p);
     };
     t.append(el('button', { className: 'del', innerHTML: svg('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'), title: 'Delete photo', ariaLabel: 'Delete ' + p.name, onclick: e => { e.stopPropagation(); removePhotos([p]); } }));
@@ -132,7 +132,7 @@ view.addEventListener('pointerup', e => { if (wasSplit && !splitDrag && !far(e) 
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => view.addEventListener(t, release));
 view.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', release);
-addEventListener('keydown', e => { if (e.key === 'Escape' && (sel.size || vsel) && !document.querySelector('dialog[open]')) { sel.clear(); vsel = false; strip(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && (sel.size || vsel.size) && !document.querySelector('dialog[open]')) { sel.clear(); vsel.clear(); strip(); } });
 
 document.body.classList.add('noL'); setMode('gal'); // aplikasi dibuka di galeri
 /* ---------- Pengganti UI bawaan perangkat ---------- */

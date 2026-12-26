@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sign in</title>
+<p id="msg" style="font:16px system-ui,sans-serif;text-align:center;margin-top:40vh">Signing in…</p>
+<script src="supabase.js"></script><script src="supabase-config.js"></script>
+<script>
+// Halaman kembali dari Google: simpan sesi, kabari editor, lalu tutup sendiri
+(async () => {
+  const say = t => document.getElementById('msg').textContent = t;
+  try {
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: 'pkce' } });
+    const { data, error } = await client.auth.getSession();
+    if (error || !data.session) throw error || new Error('No session');
+    new BroadcastChannel('fotolab-auth').postMessage('signed-in');
+    say('Signed in. You can close this window.');
+    setTimeout(() => close(), 300);
+  } catch (e) { console.warn(e); say('Sign in failed. Close this window and try again.'); }
+})();
+</script>

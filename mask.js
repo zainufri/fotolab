@@ -59,10 +59,12 @@ const STATIC = ['brush', 'smart', 'wand']; // butuh piksel diam: foto saja
 const newMask = () => { const list = cur.edit.masks; list.push({ adj: {}, comps: [], range: { type: 0, lo: 0, hi: 100, tol: 25, col: [.5,.5,.5] } }); T.mask = list.length-1; T.shape = -1; return list[T.mask]; };
 // alat yang sedang dipilih
 const toolName = () => T.tool === 'brush' && T.lasso ? 'lasso' : T.tool;
-function setTool(t) { T.tool = t === 'lasso' ? 'brush' : t; T.lasso = t === 'lasso'; T.shape = -1; T.cursor = null; }
+function setTool(t) { T.werase = false; T.tool = t === 'lasso' ? 'brush' : t; T.lasso = t === 'lasso'; T.shape = -1; T.cursor = null; }
 // memilih shape: alat dan nilai slidernya ikut, sehingga satu set slider cukup
 function pickShape(i) {
   T.shape = i; const k = shapes()[i]; if (!k) return panel();
+  T.werase = !!k.erase;
+  if (k.erase) { T.tool = 'wand'; T.lasso = false; T.size = Math.round(k.r*100); T.op = k.op; return panel(); }
   if (k.type === 'smart' || k.type === 'brush') {
     const lasso = k.type === 'brush' && !k.r;
     T.tool = 'brush'; T.lasso = lasso;
@@ -95,7 +97,11 @@ function toolOptions() {
         ...(edges ? [opt('pTol', 'Edge tolerance', 1, 100, k => { [k.sl, k.sc] = brushSigma(T.pTol); k.tol = T.pTol; }, ['smart']),
           switch_('Sample color while dragging', T.pAuto, v => { T.pAuto = v; const k = shapes()[T.shape]; if (k?.type === 'smart') { k.auto = v; changed(); } })] : []))];
   }
-  if (t === 'wand') return [opt('wTol', 'Tolerance', 1, 100, k => { k.tol = wandT(T.wTol); k.feather = Math.max(.01, k.tol*.25); k.sens = T.wTol; }, ['wand'])];
+  if (t === 'wand') return [
+    el('div', { className: 'how' }, ...[['Select', false], ['Erase', true]].map(([n, v]) => btn(n, () => { T.werase = v; T.shape = -1; panel(); }, !!T.werase === v))),
+    T.werase ? opt('size', 'Eraser size', 1, 30, k => k.r = T.size/100, ['brush']) :
+    opt('wTol', 'Tolerance', 1, 100, k => { k.tol = wandT(T.wTol); k.feather = Math.max(.01, k.tol*.25); k.sens = T.wTol; }, ['wand']),
+    note(T.werase ? 'Drag over the parts you don’t want selected.' : 'Tap more areas to add them to the same selection.')];
   if (t === 'lasso') return [opt('alpha', 'Opacity', 1, 100, k => k.alpha = T.alpha, ['brush'])];
   return [];
 }
@@ -111,7 +117,7 @@ const shapePanel = () => {
   const k = m?.comps[T.shape], redraw = () => { changed(); panel(); };
   const tools = [['brush', 'Brush'], ['wand', 'Wand'], ['lasso', 'Lasso'], ['linear', 'Linear'], ['radial', 'Radial']].filter(([t]) => !video || t === 'linear' || t === 'radial');
   const mode = op => () => { T.op = op; if (k) k.op = op; k ? redraw() : panel(); };
-  const op = k ? k.op : T.op, t = toolName();
+  const op = k && !k.erase ? k.op : T.op, t = toolName();
   const select = sec('Select area',
     el('div', { className: 'tools pick' }, ...tools.map(([id, n]) => { const b = btn('', () => { setTool(id); panel(); }, id === t); b.innerHTML = ART[id] + `<span>${n}</span>`; return b; })),
     el('div', { className: 'how' }, btn('Add', mode(1), op > 0), btn('Subtract', mode(-1), op < 0)),
@@ -124,7 +130,7 @@ const shapePanel = () => {
         mini({ get q() { return Math.round((k.sq ?? 1)*100); }, set q(v) { k.sq = v/100; } }, 'q', 'Oval', 10, 300)] : []))] : []),
     el('div', { className: 'acts bar' }, btn('Show', () => { T.show = !T.show; panel(); }, T.show),
       btn('Invert', () => { m.inv = !m.inv; redraw(); }, !!m.inv),
-      btn('Undo', () => { m.comps.pop(); T.shape = -1; redraw(); }),
+      btn('Undo', () => { const last = m.comps.at(-1); if (last?.type === 'wand' && last.pts.length > 1) last.pts.pop(); else m.comps.pop(); T.shape = -1; redraw(); }),
       Object.assign(btn('− Shape', () => { m.comps.splice(T.shape, 1); T.shape = -1; redraw(); }), { title: 'Delete the selected shape', disabled: !k }),
       btn('Clear', () => { m.comps.length = 0; m.inv = false; T.shape = -1; redraw(); }),
       Object.assign(btn('✕ Mask', () => { list.splice(T.mask, 1); T.mask = 0; T.shape = -1; redraw(); }), { title: 'Delete this mask' })),
@@ -161,15 +167,9 @@ overlay = screen => {
   if (!cur || tab !== 'Mask') return;
   brushCursor();
   const W = ov.width, H = ov.height, BW = engine.base.width, BH = engine.base.height;
-  const line = (pts, dash = []) => { // titik dalam koordinat sumber
-    for (const [c, w] of [['#000a', 3.5], ['#fff', 1.5]]) { og.strokeStyle = c; og.lineWidth = w; og.setLineDash(dash); og.beginPath(); pts.map(p => toScr(p)).forEach(p => og.lineTo(p[0]*W, p[1]*H)); og.stroke(); }
-    og.setLineDash([]);
-  };
-  const dot = (s, r, fill, text) => {
-    const [x, y] = toScr(s); og.beginPath(); og.arc(x*W, y*H, r, 0, 7); og.fillStyle = fill; og.fill(); og.lineWidth = 2; og.strokeStyle = fill === '#fff' ? '#000' : '#fff'; og.stroke();
-    if (text) { og.fillStyle = fill === '#fff' ? '#000' : '#fff'; og.font = '600 11px system-ui'; og.textAlign = 'center'; og.textBaseline = 'middle'; og.fillText(text, x*W, y*H); }
-  };
-  const c = shapes()[T.shape];
+  const line = (pts, dash) => vline(pts.map(p => toScr(p)), dash); // titik dalam koordinat sumber
+  const dot = (p, r, fill, text) => vdot(toScr(p), r, fill, text);
+  const c = drag?.paint && !drag.c.r ? drag.c : shapes()[T.shape]; // lasso tampil sejak masih ditarik
   if (c?.type === 'linear') {
     const [a, b] = c.pts.map(p => [p[0]*BW, p[1]*BH]), d = [b[0]-a[0], b[1]-a[1]], len = Math.hypot(...d) || 1, n = [-d[1]/len, d[0]/len], L = BW + BH;
     [0, .5, 1].forEach(t => line(Array.from({ length: 21 }, (_, i) => { const u = (i/10 - 1)*L*.6; return [(a[0]+d[0]*t+n[0]*u)/BW, (a[1]+d[1]*t+n[1]*u)/BH]; }), t === .5 ? [6, 5] : []));
@@ -177,8 +177,10 @@ overlay = screen => {
   } else if (c?.type === 'radial') {
     const ring = r => Array.from({ length: 49 }, (_, i) => ovalPt(c, i/48*2*Math.PI, r));
     line(ring(1)); line(ring(1 - (c.f ?? 50)/100), [6, 5]); dot(c.pts[1], 8, '#fff'); dot(ovalPt(c, Math.PI/2), 8, '#fff');
-  } else if (c?.type === 'brush' || c?.type === 'smart') line(c.pts.length > 1 ? c.pts : [c.pts[0], c.pts[0]], [4, 4]);
-  numbered(shapes()).forEach((k, i) => (i === T.shape || (k.type !== 'smart' && k.type !== 'wand')) && dot(pinOf(k), 11, i === T.shape ? '#fff' : '#000c', String(k.n)));
+  } else if (c?.type === 'brush' || c?.type === 'smart') { // lasso (tanpa radius) selalu ditutup lurus ke titik pertama
+    line(c.type === 'brush' && !c.r ? [...c.pts, c.pts[0]] : c.pts.length > 1 ? c.pts : [c.pts[0], c.pts[0]], [4, 4]);
+  }
+  numbered(shapes()).forEach((k, i) => !k.erase && (i === T.shape || (k.type !== 'smart' && k.type !== 'wand')) && dot(pinOf(k), 11, i === T.shape ? '#fff' : '#000c', String(k.n)));
 };
 
 let drag = null;
@@ -195,8 +197,14 @@ ov.onpointerdown = e => {
   if (h >= 0) { drag = { c, h }; return; }
   if (c?.type === 'radial' && near(ovalPt(c, Math.PI/2))) { drag = { c, side: true }; return; }
   // shape hasil seleksi warna tidak bisa diseret lewat pin, supaya bisa dicat di atasnya
-  const i = m ? m.comps.findLastIndex(k => k.type !== 'smart' && k.type !== 'wand' && near(pinOf(k))) : -1;
+  const erasing = T.tool === 'wand' && T.werase;
+  const i = m && !erasing ? m.comps.findLastIndex(k => !k.erase && k.type !== 'smart' && k.type !== 'wand' && near(pinOf(k))) : -1;
   if (i >= 0) { drag = { from: s, c: m.comps[i], orig: structuredClone(m.comps[i].pts) }; return pickShape(i); }
+  if (erasing) { // penghapus hasil wand: goresan kuas pengurang
+    if (!m) return;
+    const k = { type: 'brush', erase: true, op: -1, r: T.size/100, alpha: 100, soft: 30, pts: [s] };
+    m.comps.push(k); drag = { c: k, paint: true }; T.shape = -1; return changed();
+  }
   if (T.tool === 'wand') { drag = { tap: v }; return; } // dijalankan saat dilepas, supaya cubit tidak memilih
   if (T.tool === 'brush') {
     m ||= newMask();
@@ -211,7 +219,7 @@ ov.onpointermove = e => {
   if (tab === 'Point') return pointMove(e);
   if (tab !== 'Mask') return baseMove(e);
   const v = at(e);
-  if (T.tool === 'brush' && !T.lasso && !T.colorPick) { T.cursor = v; if (!drag) return overlay(); }
+  if (((T.tool === 'brush' && !T.lasso) || (T.tool === 'wand' && T.werase)) && !T.colorPick) { T.cursor = v; if (!drag) return overlay(); }
   if (!drag) return;
   if (drag.tap) { if (Math.hypot(v[0]-drag.tap[0], v[1]-drag.tap[1]) > .02) drag = null; return; }
   const s = toSrc(v);
@@ -236,12 +244,14 @@ ov.onpointerup = ov.onpointercancel = e => {
     const [x, y] = toSrc(drag.tap), tol = wandT(T.wTol);
     if (x >= 0 && y >= 0 && x <= 1 && y <= 1) {
       const m = cur.edit.masks[T.mask] || newMask();
-      m.comps.push({ type: 'wand', op: T.op, alpha: 100, tol, feather: Math.max(.01, tol*.25), sens: T.wTol, pts: [[x, y]] });
+      const last = m.comps.at(-1); // ketukan berikutnya melanjutkan seleksi yang sama
+      if (last?.type === 'wand' && last.op === T.op) last.pts.push([x, y]);
+      else m.comps.push({ type: 'wand', op: T.op, alpha: 100, tol, feather: Math.max(.01, tol*.25), sens: T.wTol, pts: [[x, y]] });
       T.shape = m.comps.length-1; changed(); panel();
     }
   }
-  if (drag?.paint) T.shape = shapes().indexOf(drag.c);
-  if (drag?.paint && !drag.c.r && drag.c.pts.length < 3) { shapes().pop(); T.shape = -1; } // ketukan saja, bukan lasso
+  if (drag?.paint) T.shape = drag.c.erase ? -1 : shapes().indexOf(drag.c);
+  if (drag?.paint && !drag.c.erase && !drag.c.r && drag.c.pts.length < 3) { shapes().pop(); T.shape = -1; } // ketukan saja, bukan lasso
   if (drag?.c) { changed(); panel(); }
   drag = null;
 };
@@ -344,22 +354,26 @@ class PickRaster {
   }
   wand(o, g) { // BFS 4 arah dari titik klik
     const { W, H, lab } = this, n = W*H;
-    const sx = Math.min(W-1, Math.max(0, Math.floor(o.pts[0][0]*W))), sy = Math.min(H-1, Math.max(0, Math.floor(o.pts[0][1]*H)));
-    const c0 = this.sample(sx, sy), T0 = o.tol, T1 = T0 + o.feather;
     const q = this.queue ||= new Int32Array(n), seen = this.seen ||= new Uint8Array(n), val = this.val ||= new Float32Array(n);
-    seen.fill(0); val.fill(0);
-    let head = 0, tail = 0, x1 = sx, x2 = sx, y1 = sy, y2 = sy;
+    val.fill(0);
+    let x1 = W, x2 = 0, y1 = H, y2 = 0;
+    for (const [px, py] of o.pts) { // tiap titik ketuk punya warna acuan sendiri
+    const sx = Math.min(W-1, Math.max(0, Math.floor(px*W))), sy = Math.min(H-1, Math.max(0, Math.floor(py*H)));
+    const c0 = this.sample(sx, sy), T0 = o.tol, T1 = T0 + o.feather;
+    seen.fill(0);
+    let head = 0, tail = 0;
     const start = sy*W + sx; q[tail++] = start; seen[start] = 1; val[start] = 1;
+    x1 = Math.min(x1, sx); x2 = Math.max(x2, sx); y1 = Math.min(y1, sy); y2 = Math.max(y2, sy);
     const visit = i => {
       if (seen[i]) return; seen[i] = 1;
       const j = i*3, dl = lab[j] - c0[0], da = lab[j+1] - c0[1], db = lab[j+2] - c0[2];
       const e = Math.sqrt(dl*dl + 1.44*(da*da + db*db)); // wc = 1.2
       if (e <= T0) { val[i] = 1; q[tail++] = i; }
-      else if (e < T1) val[i] = 1 - smooth(T0, T1, e); // tepi lembut, tidak merambat lagi
+      else if (e < T1) val[i] = Math.max(val[i], 1 - smooth(T0, T1, e)); // tepi lembut, tidak merambat lagi
       else return;
       const x = i % W, y = (i/W)|0;
-      if (x < x1) x1 = x; else if (x > x2) x2 = x;
-      if (y < y1) y1 = y; else if (y > y2) y2 = y;
+      x1 = Math.min(x1, x); x2 = Math.max(x2, x);
+      y1 = Math.min(y1, y); y2 = Math.max(y2, y);
     };
     while (head < tail) {
       const i = q[head++], x = i % W;
@@ -367,6 +381,7 @@ class PickRaster {
       if (x < W-1) visit(i+1);
       if (i >= W) visit(i-W);
       if (i < n-W) visit(i+W);
+    }
     }
     // box blur 3×3 pada kotak hasil, lalu gabungkan
     x1 = Math.max(0, x1-1); y1 = Math.max(0, y1-1); x2 = Math.min(W-1, x2+1); y2 = Math.min(H-1, y2+1);
@@ -396,8 +411,8 @@ function stabMap([x, y]) { // sama dengan blok stabilisasi di shader
   const st = engine.live && engine.stab?.(); if (!st) return [x, y];
   const A = engine.base.width / engine.base.height;
   const al = st.ratio * ((x - .5)*st.dir[0] + (y - .5)*st.dir[1]), other = al < 0 ? st.Prev : st.Next;
-  const [tx, ty, ang] = st.Cur.map((v, i) => v + (other[i] - v)*Math.abs(al));
-  const px = (x - .5)*A/st.zoom, py = (y - .5)/st.zoom, c = Math.cos(ang), s = Math.sin(ang);
+  const [tx, ty, ang, ds] = st.Cur.map((v, i) => v + (other[i] - v)*Math.abs(al));
+  const z = st.zoom*Math.exp(ds), px = (x - .5)*A/z, py = (y - .5)/z, c = Math.cos(ang), s = Math.sin(ang);
   return [(c*px + s*py)/A + .5 - tx, -s*px + c*py + .5 - ty];
 }
 const toContent = v => stabMap(toSrc(v));
@@ -457,13 +472,9 @@ addEventListener('pointerdown', e => {
 ov.addEventListener('pointerleave', () => { T.cursor = null; if (cur && tab === 'Mask') overlay(); });
 
 /* ---------- Overlay di atas foto ---------- */
-function ringPath(pts, dash = []) {
-  const k = ov.width / (ov.offsetWidth || ov.width);
-  for (const [c, w] of [['#000a', 3.5], ['#fff', 1.5]]) { og.strokeStyle = c; og.lineWidth = w*k; og.setLineDash(dash); og.beginPath(); pts.forEach(p => og.lineTo(p[0]*ov.width, p[1]*ov.height)); og.stroke(); }
-  og.setLineDash([]);
-}
+function ringPath(pts, dash = []) { vline(pts, dash); }
 function brushCursor() {
-  if (!T.cursor || T.tool !== 'brush' || T.lasso) return;
+  if (!T.cursor || !((T.tool === 'brush' && !T.lasso) || (T.tool === 'wand' && T.werase))) return;
   const W = ov.width, H = ov.height, B = engine.base, R = T.size/100 * Math.max(B.width, B.height), s = toSrc(T.cursor);
   const a = toScr(s), b = toScr([s[0] + R/B.width, s[1]]), r = Math.hypot((b[0]-a[0])*W, (b[1]-a[1])*H);
   ringPath(Array.from({ length: 41 }, (_, i) => [T.cursor[0] + Math.cos(i/40*2*Math.PI)*r/W, T.cursor[1] + Math.sin(i/40*2*Math.PI)*r/H]));
@@ -473,8 +484,7 @@ function pointOverlay() {
   upoints().forEach((p, i) => {
     const c = toScr([p.x, p.y], toContent), sel = i === T.up;
     if (sel) ringPath(Array.from({ length: 33 }, (_, j) => toScr([p.x + Math.cos(j/32*2*Math.PI)*p.r/A, p.y + Math.sin(j/32*2*Math.PI)*p.r], toContent)), [6, 5]);
-    og.beginPath(); og.arc(c[0]*W, c[1]*H, 11*k, 0, 7); og.fillStyle = sel ? '#fff' : '#000c'; og.fill(); og.lineWidth = 2*k; og.strokeStyle = sel ? '#000' : '#fff'; og.stroke();
-    og.fillStyle = sel ? '#000' : '#fff'; og.font = `600 ${11*k}px system-ui`; og.textAlign = 'center'; og.textBaseline = 'middle'; og.fillText(String(i+1), c[0]*W, c[1]*H);
+    vdot(c, 11, sel ? '#fff' : '#000c', String(i+1));
   });
 }
 

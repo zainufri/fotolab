@@ -16,7 +16,7 @@ head.append(fsBtn);
 function arrange() {
   seg.append($('#mGal'), $('#mEdit')); seg.after(importBtn); // galeri & impor hanya di menu samping
   head.append($('#export'), fsBtn);
-  if (zoomTop.matches) head.prepend($('#zoom')); else if (phone.matches) $('#tLeft').after($('#zoom')); else $('main').append($('#zoom'));
+  if (roomy.matches) head.prepend($('#zoom')); else if (phone.matches) $('#tLeft').after($('#zoom')); else $('main').append($('#zoom'));
   document.body.classList.toggle('noL', !roomy.matches);
 }
 roomy.onchange = phone.onchange = zoomTop.onchange = arrange; arrange();

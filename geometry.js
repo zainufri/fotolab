@@ -64,7 +64,12 @@ const geoOptics = TABS.Optics;
 TABS.Optics = () => {
   const a = cur.edit.adj;
   if (editPts) return [perspective()];
-  return [perspective(), ...geoOptics(), sec('Fisheye & lens', slider('fisheye', 'Fisheye', 0, 100), note('Fine-tune with Distortion above: + bulge, − defish.'), slider('dist2', 'Edge curve'),
+  // slider Transform digabung ke Perspective: titik untuk cara cepat, slider untuk penyetelan halus
+  const main = perspective(), rest = geoOptics().filter(d => {
+    if (d.firstChild.textContent !== 'Transform') return true;
+    main.append(...[...d.children].slice(1));
+  });
+  return [main, ...rest, sec('Fisheye & lens', slider('fisheye', 'Fisheye', 0, 100), slider('distortion', 'Distortion'), note('Distortion: + bulge, − defish.'), slider('dist2', 'Edge curve'), slider('defringe', 'Defringe', 0, 100),
     row(btn('Fill frame', () => { a.dfill = a.dfill ? 0 : 100; changed(); panel(); }, !!a.dfill)))];
 };
 const geoPanel = panel;

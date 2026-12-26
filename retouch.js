@@ -98,8 +98,8 @@ ov.onpointerdown = e => {
 };
 ov.onpointerup = ov.onpointercancel = e => {
   if (tab !== 'Heal') return xUp(e);
-  if (path && !(T.lasso && !WARP[T.mode] && path.length < 3)) {
-    const s = { r: T.lasso && !WARP[T.mode] ? 0 : T.hsize/500, alpha: WARP[T.mode] ? 100 : T.halpha, soft: T.hsoft, pts: path };
+  if (path && !(T.hlasso && !WARP[T.mode] && path.length < 3)) {
+    const s = { r: T.hlasso && !WARP[T.mode] ? 0 : T.hsize/500, alpha: WARP[T.mode] ? 100 : T.halpha, soft: T.hsoft, pts: path };
     if (T.mode === 'clone') Object.assign(s, { heal: false, dx: T.offset[0], dy: T.offset[1] });
     else if (T.mode === 'heal') s.mode = 'fill';
     else Object.assign(s, { mode: T.mode, amt: T.amt });
@@ -134,15 +134,15 @@ TABS.Heal = () => {
       const list = cur.edit.heals.filter(s => s.mode !== 'auto'); if (+inp.value) list.unshift({ mode: 'auto', amt: +inp.value });
       cur.edit.heals = list; changed();
     } });
-  const src = needsSource(), how = (k, label, on) => btn(label, () => { T.lasso = k; panel(); }, on);
+  const src = needsSource(), how = (k, label, on) => btn(label, () => { T.hlasso = k; panel(); }, on);
   const act = (fn) => () => { fn(); changed(); panel(); };
   const names = el('div', { className: 'tools' }, ...RT.map(([k, n, art]) => { const b = btn('', () => { T.mode = k; T.picking = false; if (k !== 'clone') T.source = null; panel(); }, T.mode === k); b.innerHTML = art + `<span>${n}</span>`; return b; }));
   return [sec('Tool', names,
       ...(T.mode === 'clone' && !T.source ? [note('First pick where to copy from.')] : []),
       ...(src ? [btn(T.source ? 'Change source' : 'Pick source', () => { T.picking = true; panel(); }, T.picking)] : [])),
-    sec('Apply with', ...(WARP[T.mode] ? [] : [el('div', { className: 'how' }, how(false, 'Brush', !T.lasso), how(true, 'Lasso', T.lasso))]),
-      ...(T.lasso && !WARP[T.mode] ? [note('Circle an area. The ends close when you lift.')] : [mini(T, 'hsize', 'Brush size', 1, 60, showBrush), mini(T, 'hsoft', 'Softness', 0, 100, showBrush)]),
-      ...(WARP[T.mode] ? [] : [mini(T, 'halpha', 'Opacity', 1, 100, T.lasso ? () => {} : showBrush)]),
+    sec('Apply with', ...(WARP[T.mode] ? [] : [el('div', { className: 'how' }, how(false, 'Brush', !T.hlasso), how(true, 'Lasso', T.hlasso))]),
+      ...(T.hlasso && !WARP[T.mode] ? [note('Circle an area. The ends close when you lift.')] : [mini(T, 'hsize', 'Brush size', 1, 60, showBrush), mini(T, 'hsoft', 'Softness', 0, 100, showBrush)]),
+      ...(WARP[T.mode] ? [] : [mini(T, 'halpha', 'Opacity', 1, 100, T.hlasso ? () => {} : showBrush)]),
       ...(src || T.mode === 'heal' ? [] : [mini(T, 'amt', 'Strength', 5, 100, () => {})])),
     el('div', { className: 'acts' }, btn('Undo', act(() => cur.edit.heals.pop())), btn('Clear all', act(() => cur.edit.heals = []))),
     sec('Whole photo', el('div', { className: 'sl' }, el('span', { textContent: 'Auto smooth skin' }), out, inp))];
@@ -156,18 +156,17 @@ function brushPx(v) { // diameter kuas dalam piksel overlay di titik layar v
 }
 function paintBrush(pts) {
   const p = pts.map(q => [q[0]*ov.width, q[1]*ov.height]), d = brushPx(pts.at(-1));
-  og.save(); og.lineCap = og.lineJoin = 'round';
-  if (T.lasso && !WARP[T.mode]) {
-    og.beginPath(); p.forEach(q => og.lineTo(...q)); og.closePath();
-    og.fillStyle = '#ff3b5c59'; og.fill();
-    for (const [c, w, dash] of [['#000a', 3.5, []], ['#fff', 1.5, [6, 5]]]) { og.strokeStyle = c; og.lineWidth = w; og.setLineDash(dash); og.stroke(); }
-    og.restore(); return;
+  if (T.hlasso && !WARP[T.mode]) { // vektor seperti di Mask: isi + garis, selalu ditutup lurus ke titik awal
+    const d = 'M' + p.map(q => q.map(v => v.toFixed(2)).join(' ')).join('L') + 'Z';
+    vec('path', { d, fill: '#ff3b5c', 'fill-opacity': .35 });
+    vline([...pts, pts[0]], [4, 4]);
+    return;
   }
+  og.save(); og.lineCap = og.lineJoin = 'round';
   og.strokeStyle = '#ff3b5c'; og.globalAlpha = .15 + .3*T.halpha/100; og.lineWidth = d;
-  og.beginPath(); og.moveTo(...p[0]); p.forEach(q => og.lineTo(q[0] + .01, q[1])); og.stroke();
-  og.globalAlpha = 1; og.strokeStyle = '#fff'; og.lineWidth = 1.5; // lingkaran ujung kuas
-  og.beginPath(); og.arc(...p.at(-1), d/2, 0, 7); og.stroke();
-  og.setLineDash([4, 4]); og.beginPath(); og.arc(...p.at(-1), d/2 * (1 - T.hsoft/100), 0, 7); og.stroke(); og.restore(); // batas bagian penuh
+  og.beginPath(); og.moveTo(...p[0]); p.forEach(q => og.lineTo(q[0] + .01, q[1])); og.stroke(); og.restore();
+  const [cx, cy] = p.at(-1), ring = r => Array.from({ length: 49 }, (_, i) => [(cx + Math.cos(i/48*2*Math.PI)*r)/ov.width, (cy + Math.sin(i/48*2*Math.PI)*r)/ov.height]);
+  vline(ring(d/2)); vline(ring(d/2 * (1 - T.hsoft/100)), [4, 4]); // ujung kuas dan batas bagian penuh
 }
 const brushOverlay = overlay;
 overlay = screen => {

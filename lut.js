@@ -44,8 +44,8 @@ TABS.Color = () => {
   const e = cur.edit; e.lutId ??= null; e.adj.lutamt ??= 100;
   const pickLut = id => () => { e.lutId = id; changed(); panel(); };
   return [...lutTab(), sec('LUT (.cube)',
-    row(btn('Import .cube', () => lutFile.click()), btn('None', pickLut(null), !e.lutId), ...lutList().map(l => btn(l.name, pickLut(l.id), e.lutId === l.id))),
-    ...(LUTS.has(e.lutId) ? [slider('lutamt', 'Intensity', 0, 100), row(btn('Delete LUT', () => removeLut(e.lutId)))] : []))];
+    row(btn('Import .cube', () => lutFile.click()), btn('None', pickLut(null), !e.lutId), ...lutList().filter(l => !l.match).map(l => btn(l.name, pickLut(l.id), e.lutId === l.id))),
+    ...(LUTS.has(e.lutId) && !lutList().find(l => l.id === e.lutId)?.match ? [slider('lutamt', 'Intensity', 0, 100), row(btn('Delete LUT', () => removeLut(e.lutId)))] : []))];
 };
 addEventListener('DOMContentLoaded', async () => {
   for (const { id } of lutList()) try { LUTS.set(id, { ...parseCube(await DB.get('blobs', 'lut:' + id)), id }); } catch {}

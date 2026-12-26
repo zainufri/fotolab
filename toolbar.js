@@ -117,6 +117,12 @@ leftUI = () => {
     if (old[i]) img.src = old[i]; // tahan gambar lama sampai yang baru jadi, tanpa kedip
     img.preset = p; b.prepend(img); pvSeen.observe(img);
   });
+  const cards = d ? [...d.querySelectorAll(':scope > .item:not(.two)')] : [];
+  if (cards.length) { // preset tampil sebagai grid kartu
+    const grid = el('div', { className: 'pgrid' });
+    cards[0].before(grid); grid.append(...cards);
+    cards.forEach(c => c.firstChild.title = c.firstChild.textContent);
+  }
   if (presets.length && cur) d?.querySelector('.item.two')?.before(el('p', { className: 'note', textContent: 'Hold a preset to try it on the photo.' }));
 };
 leftUI();
@@ -143,7 +149,7 @@ strip = () => {
   s.scrollLeft = x; s.scrollTop = y;
   const on = s.querySelector('.th.on');
   if (inGallery() || !on || !s.clientWidth) { stripAt = ''; return; }
-  const at = vid ? 'video' : cur?.id;
+  const at = vid ? vid.item.id : cur?.id;
   if (at === stripAt) return; // foto sama: biarkan posisi yang digeser sendiri
   stripAt = at;
   const a = on.getBoundingClientRect(), b = s.getBoundingClientRect();
@@ -169,7 +175,7 @@ strip = () => {
   if (none) $('#strip').append(el('div', { id: 'welcome' },
     el('b', { textContent: 'No photos yet' }), el('span', { textContent: 'Add a photo or video to start editing.' }),
     btn('Import photos', () => $('#file').click(), true)));
-  if (inGallery()) title.replaceChildren(el('b', { textContent: 'Gallery' }), el('span', { textContent: `${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}` }));
+  if (inGallery()) title.replaceChildren(el('b', { textContent: 'Gallery' }), el('span', { textContent: [`${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}`, ...(clips.length ? [`${clips.length} ${clips.length === 1 ? 'video' : 'videos'}`] : [])].join(', ') }));
 };
 
 /* ---------- Menu samping: bagian sesuai mode, buka/tutup diingat ---------- */
