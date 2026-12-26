@@ -28,7 +28,7 @@ function watchFrames(v) { // rVFC memberi tahu frame baru; tanpa itu pakai curre
 function paintFrame() {
   engine.seed = Math.random() * 97; // grain bergerak tiap frame
   if (vexp) { engine.ov = -1; const c = engine.clip; engine.clip = false; draw(cur.edit); engine.clip = c; return; }
-  engine.ov = tab === 'Mask' && T.show ? T.mask : -1;
+  engine.ov = maskView();
   if (splitOn()) { // sisi "before" ikut bergerak
     const was = before; before = true; const e = shown(); before = was;
     draw(e);
@@ -36,6 +36,7 @@ function paintFrame() {
     og2.drawImage(view, 0, 0);
   }
   draw(shown());
+  if (vid.stab && tab === 'Point') overlay();
   if ($('#histoBox').open && ++frames % 8 === 0) histogram();
 }
 function loop(now) {
@@ -241,7 +242,7 @@ async function openVideo(file) {
   }
   commitNow(); flush(); if (snapT) snap(); if (vid) closeVideo(); token++; // batalkan foto yang masih dimuat
   const edit = newEdit();
-  cur = { id: uid(), video: true, name: file.name, type: file.type, w: v.videoWidth, h: v.videoHeight, created: Date.now(), edit, albums: [], virtual: false };
+  cur = { id: uid(), video: true, name: file.name, type: file.type, w: v.videoWidth, h: v.videoHeight, created: Date.now(), edit, albums: album ? [album] : [], virtual: false };
   vid = { el: v, url, item: cur, in: 0, out: v.duration, muted: false, audio: null };
   sel.clear(); vsel = false; split = false; selecting = false; T.mask = 0; T.shape = -1; T.ratio = 0; T.flip = false; T.source = T.offset = null; editPts = false;
   if (tab === 'Heal') tab = 'Light';
@@ -316,7 +317,7 @@ const vSnap = snap;
 function snapVideo() {
   clearTimeout(snapT); snapT = 0;
   if (!vid || vexp || vid.el.readyState < 2 || !view.width) return;
-  const c = engine.clip; engine.clip = false; engine.ov = -1; draw(cur.edit);
+  const c = engine.clip; engine.clip = false; engine.ov = -1; engine.skinShow = false; draw(cur.edit);
   const k = Math.min(1, 800 / Math.max(view.width, view.height)), t = el('canvas', { width: view.width*k, height: view.height*k });
   t.getContext('2d').drawImage(view, 0, 0, t.width, t.height);
   engine.clip = c; paintRender();
@@ -336,23 +337,11 @@ const vMode = setMode; setMode = m => { if (m === 'gal') vid?.el.pause(); vMode(
 const vPanel = panel;
 panel = () => {
   const video = isVideo();
-  if (video) { if (tab === 'Heal') tab = 'Light'; if (T.tool === 'brush') { T.tool = 'radial'; T.lasso = false; } }
+  if (video) { if (tab === 'Heal') tab = 'Light'; if (T.tool === 'brush' || T.tool === 'wand') { T.tool = 'radial'; T.lasso = false; } }
   vPanel();
   const i = Object.keys(TABS).indexOf('Heal'), b = $('#tabs').children[i];
   if (b) b.hidden = video;
 };
-const vMask = TABS.Mask;
-TABS.Mask = () => {
-  const list = vMask();
-  if (!isVideo()) return list;
-  const s = list.find(d => d.tagName === 'DETAILS' && d.firstChild.textContent === 'Apply with');
-  if (s) {
-    [...s.querySelector('.how').children].filter(b => /Brush|Lasso/.test(b.textContent)).forEach(b => b.remove());
-    s.firstChild.after(note('Brush masks are for photos only. On video, use Linear or Radial.'));
-  }
-  return list;
-};
-
 /* ---------- Shortcut ---------- */
 addEventListener('keydown', e => {
   if (vexp) { e.stopImmediatePropagation(); if (e.key === 'Escape') cancelExport(); if (e.key !== 'Tab' && e.key !== 'Enter') e.preventDefault(); return; }

@@ -122,13 +122,13 @@ addEventListener('keydown', e => {
 /* ---------- Bar kiri mode ikon (layar lebar) ---------- */
 const foldBtn = el('button', { id: 'fold', type: 'button', title: 'Collapse or expand left bar', ariaLabel: 'Collapse or expand left bar', innerHTML: ico('M15 6l-6 6 6 6'),
   onclick: () => { setSize('lw', used.lw === RAIL ? SIZES.lw.def : RAIL); savePref(); } });
-const railBox = el('div', { id: 'railx' }, ...[['Album', 'M3 6h6l2 2h10v11H3z'], ['Preset', 'M4 7h16M4 12h16M4 17h16M9 5v4M15 10v4M8 15v4'], ['Snapshot', 'M4 8h3l2-2h6l2 2h3v11H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6'], ['History', 'M4 12a8 8 0 1 0 3-6M4 4v5h5M12 8v4l3 2']]
+const railBox = el('div', { id: 'railx' }, ...[['Album', 'M3 6h6l2 2h10v11H3z'], ['Preset', 'M4 7h16M4 12h16M4 17h16M9 5v4M15 10v4M8 15v4'], ['History', 'M4 12a8 8 0 1 0 3-6M4 4v5h5M12 8v4l3 2']]
   .map(([n, d]) => el('button', { type: 'button', title: n, ariaLabel: n, innerHTML: ico(d), onclick: () => {
     setSize('lw', SIZES.lw.def); savePref();
     const sec_ = [...$('#left').querySelectorAll('details')].find(x => x.firstChild.textContent === n);
     if (sec_) { sec_.open = true; sec_.scrollIntoView({ block: 'nearest' }); }
   } })));
-nav.prepend(el('img', { src: 'mark-putih.svg', alt: 'Con/trast', className: 'railmark' }));
+nav.prepend(el('div', { className: 'railmark', textContent: 'Torro' }));
 nav.append(railBox, foldBtn);
 applySizes();
 

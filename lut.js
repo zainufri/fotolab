@@ -14,7 +14,7 @@ function parseCube(text) {
   const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n/cols), W = cols*n, data = new Uint8Array(W*rows*n*4);
   d.forEach((c, i) => { // merah berubah paling cepat
     const r = i % n, g = Math.floor(i/n) % n, b = Math.floor(i/(n*n)), o = ((Math.floor(b/cols)*n + g)*W + (b % cols)*n + r)*4;
-    data.set([...c.map(v => Math.round(Math.min(1, Math.max(0, v))*255)), 255], o);
+    data.set([...c.map(v => Math.round((Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)*255)), 255], o);
   });
   return { n, cols, rows, data, min, max };
 }

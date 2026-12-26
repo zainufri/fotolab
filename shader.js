@@ -1,8 +1,8 @@
 // Engine WebGL: satu fragment shader, non-destructive.
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0,1);}`;
-const FLOATS = 'exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill fisheye vhi vx vy vmode gthresh gspread lutamt lsize gblend gbal'.split(' ');
+const FLOATS = 'halhue halsat exposure contrast highlights shadows whites blacks temp tint vibrance saturation texture clarity dehaze vignette grain gsize grough gcolor gunif sharp srad sdetail smask nrl nrc distortion vertical horizontal rotate aspect scale offx offy defringe cst rh rs gh gs bh bs bw pon phue psat plum prange vmid vround vfeather bloom halation ca dist2 dfill fisheye vhi vx vy vmode gthresh gspread lutamt lsize gblend gbal skL skSh skMid skHi skC skH skA skShow'.split(' ');
 const FS = `precision highp float;varying vec2 v;uniform sampler2D img,lut;uniform vec2 res;uniform float px;
-uniform float ${FLOATS};uniform float gseed,clipw,u_stabScale,u_readoutRatio;uniform vec3 u_stabCur,u_stabPrev,u_stabNext;uniform vec2 u_readoutDir;uniform mat3 wbm,mwb[4];uniform sampler2D msk;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform float angle,turn,ov,A,oa,mirror,kal;uniform vec2 flip;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
+uniform float ${FLOATS};uniform float gseed,clipw,u_stabScale,u_readoutRatio;uniform vec3 u_stabCur,u_stabPrev,u_stabNext;uniform vec2 u_readoutDir;uniform mat3 wbm,mwb[4];uniform sampler2D msk;uniform float u_aspect,u_upShow;uniform vec4 crop,ma[4],mb[4],mr[4];uniform vec3 mc[4];uniform int u_upCount;uniform vec2 u_upPos[8],u_upSigma[8];uniform float u_upRadius[8];uniform vec3 u_upColor[8],u_upAdj[8];uniform float angle,turn,ov,A,oa,mirror,kal;uniform vec2 flip;uniform mat3 hom;uniform sampler2D cube;uniform vec2 lgrid;uniform vec3 dmin,dmax;uniform vec3 hsl[8],grade[4],pc;uniform float bwm[8];
 const vec3 W=vec3(.2126,.7152,.0722);
 float L(vec3 c){return dot(c,W);}
 vec3 hue(float h){return clamp(abs(fract(h+vec3(0,2./3.,1./3.))*6.-3.)-1.,0.,1.);}
@@ -18,7 +18,7 @@ vec3 blur(vec2 u,float r){vec2 d=r*px/res;vec3 s=S(u)*4.;
 // ambil highlight dulu, baru diburamkan (spiral)
 vec3 glow(vec2 u){vec2 d=(4.+gspread*60.)*px/res;float e=pow(2.,exposure/2.2);vec3 s=vec3(0);
  for(int i=0;i<32;i++){float a=float(i)*2.39996,r=sqrt((float(i)+.5)/32.);s+=max(S(u+vec2(cos(a),sin(a))*d*r)*e-gthresh,0.);}return s/32.;}
-vec3 slice(vec3 c,float b){return texture2D(cube,(vec2(mod(b,lgrid.x),floor((b+.5)/lgrid.x))*lsize+c.rg*(lsize-1.)+.5)/(lgrid*lsize)).rgb;}
+vec3 slice(vec3 c,float b){float y=floor((b+.5)/lgrid.x);return texture2D(cube,(vec2(b-y*lgrid.x,y)*lsize+c.rg*(lsize-1.)+.5)/(lgrid*lsize)).rgb;}
 vec3 film(vec3 c){vec3 q=clamp((c-dmin)/(dmax-dmin),0.,1.);float b=q.b*(lsize-1.),f=floor(b);
  return mix(slice(q,f),slice(q,min(f+1.,lsize-1.)),b-f);}
 float hw(float h,float c){float d=abs(h-c);return max(0.,1.-min(d,360.-d)/45.);}
@@ -82,6 +82,34 @@ vec3 applyExpertColorGrading(
     color = clamp(color + lumShift, 0.0, 1.0);
     return color;
 }
+// OKLab (Ottosson) dari / ke RGB linear
+float cbrt1(float x){return sign(x)*pow(abs(x),1./3.);}
+vec3 linearToOklab(vec3 c){
+ float l=cbrt1(dot(c,vec3(.4122214708,.5363325363,.0514459929))),m=cbrt1(dot(c,vec3(.2119034982,.6806995451,.1073969566))),s=cbrt1(dot(c,vec3(.0883024619,.2817188376,.6299787005)));
+ return vec3(.2104542553*l+.7936177850*m-.0040720468*s,1.9779984951*l-2.4285922050*m+.4505937099*s,.0259040371*l+.7827717662*m-.8086757660*s);}
+vec3 oklabToLinear(vec3 c){
+ float l=c.x+.3963377774*c.y+.2158037573*c.z,m=c.x-.1055613458*c.y-.0638541728*c.z,s=c.x-.0894841775*c.y-1.2914855480*c.z;
+ l*=l*l;m*=m*m;s*=s*s;
+ return vec3(4.0767416621*l-3.3077115913*m+.2309699292*s,-1.2684380046*l+2.6097574011*m-.3413193965*s,-.0041960863*l-.7034186147*m+1.7076147010*s);}
+// U Point: bobot = jarak ruang (Gaussian) × kemiripan warna (L dan chroma terpisah)
+float computeUPointMask(vec2 uv,vec3 oklab,vec2 p0,float radius,vec3 c0,float aspect,float sigmaL,float sigmaC){
+ vec2 dp=(uv-p0)*vec2(aspect,1.);float distSq=dot(dp,dp),r=max(radius,.001);
+ float wSpatial=exp(-distSq/(2.*(r*.5)*(r*.5)));
+ float dL=oklab.x-c0.x;vec2 dAB=oklab.yz-c0.yz;
+ float sl=max(sigmaL,.001),sc=max(sigmaC,.001);
+ float wColor=exp(-(dL*dL)/(2.*sl*sl)-dot(dAB,dAB)/(2.*sc*sc));
+ return clamp(wSpatial*wColor,0.,1.);
+}
+// Skin tone di OKLCH: mask = hue x chroma x terang, garis kulit 0.95 rad
+vec3 skinTone(vec3 c){
+ vec3 lab=linearToOklab(toLin(c));float Lk=lab.x,C=length(lab.yz),h=C>1e-4?atan(lab.z,lab.y):0.;
+ const float h0=.95;float to=atan(sin(h0-h),cos(h0-h));
+ float m=(1.-smoothstep(.25,.55,abs(to)))*smoothstep(.015,.04,C)*(1.-smoothstep(.18,.28,C))*smoothstep(.12,.22,Lk)*(1.-smoothstep(.94,1.,Lk));
+ float sh=1.-smoothstep(.2,.5,Lk),hi=smoothstep(.55,.85,Lk),mid=clamp(1.-sh-hi,0.,1.);
+ float nL=clamp(Lk+.25*(skL+skSh*sh+skMid*mid+skHi*hi),0.,1.),nC=max(0.,C*(1.+.5*skC)),nh=h+to*skA+.25*skH;
+ vec3 o=mix(lab,vec3(nL,nC*cos(nh),nC*sin(nh)),m);
+ if(skShow>.5)o=mix(lab,vec3(.58,.2,.1),m*.55);
+ return toSrgb(clamp(oklabToLinear(o),0.,1.));}
 void main(){
  vec2 w=v;
  if(mirror>3.5)w.y=w.y<.5?1.-w.y:w.y;else if(mirror>2.5)w.y=w.y>.5?1.-w.y:w.y;else if(mirror>1.5)w.x=w.x<.5?1.-w.x:w.x;else if(mirror>.5)w.x=w.x>.5?1.-w.x:w.x;
@@ -133,6 +161,22 @@ void main(){
   if(ma[i].w!=0.||mb[i].z!=0.)d=mix(d,balance(d,mwb[i]),w);
   float q=clamp(L(d),0.,1.);d+=(mb[i].x*.3*smoothstep(.35,.9,q)+mb[i].y*.3*(1.-smoothstep(.1,.65,q))+(Y-L(blur(u,24.)))*mb[i].w)*w;
   c=d;if(abs(ov-float(i))<.5)c=mix(c,vec3(1,.1,.1),w*.45);}
+ // Selective control points: kemiripan warna dihitung dari piksel sumber (o), sebelum tone curve & LUT
+ if(u_upCount>0){
+  vec3 src=linearToOklab(toLin(o)),lab=vec3(0);float shown_=0.;bool touched=false;
+  for(int i=0;i<8;i++){
+   if(i>=u_upCount)break;
+   float m=computeUPointMask(u,src,u_upPos[i],u_upRadius[i],u_upColor[i],u_aspect,u_upSigma[i].x,u_upSigma[i].y);
+   if(abs(u_upShow-float(i))<.5)shown_=m;
+   vec3 adj=u_upAdj[i];
+   if(m<.002||adj==vec3(0))continue;
+   if(!touched){lab=linearToOklab(toLin(c));touched=true;}
+   vec3 d=lab;d.x+=adj.x*.25;d.x=(d.x-.5)*(1.+adj.y*.6)+.5;d.yz*=1.+adj.z;
+   lab=mix(lab,d,m);
+  }
+  if(touched){lab.x=clamp(lab.x,0.,1.);lab.yz=clamp(lab.yz,-.5,.5);c=toSrgb(clamp(oklabToLinear(lab),0.,1.));}
+  c=mix(c,vec3(1,.1,.1),shown_*.6);
+ }
  float l=clamp(L(c),0.,1.);
  c+=highlights*.25*smoothstep(.35,.9,l)+shadows*.25*(1.-smoothstep(.1,.65,l));
  c*=1.+whites*.2;c+=blacks*.15*pow(1.-l,3.);
@@ -153,11 +197,12 @@ void main(){
   h.x=fract(h.x+phue*.15*w);h.y=clamp(h.y*(1.+psat*w),0.,1.);h.z*=1.+plum*.5*w;}
  c=rgb(h);
  if(bw>.5)c=vec3(L(c)*(1.+g*h.y));
+ if(bw<.5&&(skShow>.5||abs(skL)+abs(skSh)+abs(skMid)+abs(skHi)+abs(skC)+abs(skH)+skA>0.))c=skinTone(clamp(c,0.,1.));
  // color grading
  c=applyExpertColorGrading(c,vec4(grade[0],0),vec4(grade[1],0),vec4(grade[2],0),vec4(grade[3],0),gblend,gbal);
- if(lutamt>0.)c=mix(c,film(clamp(c,0.,1.)),lutamt);
+ if(lutamt>0.)c=mix(c,film(clamp(c+(hash12(gl_FragCoord.xy)-.5)/255.,0.,1.)),lutamt);
  if(bloom>0.||halation>0.){vec3 g=glow(u);
-  c=1.-(1.-clamp(c,0.,1.))*(1.-clamp(g*bloom*3.,0.,1.));c+=L(g)*vec3(1.,.22,.08)*halation*5.;}
+  c=1.-(1.-clamp(c,0.,1.))*(1.-clamp(g*bloom*3.,0.,1.));c+=L(g)*mix(vec3(1.),hue(halhue/3.6),halsat)*halation*5.;}
  if(vignette!=0.){
   vec2 q=(v-.5-vec2(vx,vy)*.5)*2.;q.x*=mix(1.,oa,clamp(vround,0.,1.));
   float n=mix(4.,2.,clamp((vround+1.)*.5,0.,1.)),d=pow(pow(abs(q.x),n)+pow(abs(q.y),n),1./n),e0=vmid*.85;
@@ -168,6 +213,7 @@ void main(){
  c=applyFilmGrain(clamp(c,0.,1.),v,res/px,grain,gsize,grough);
  if(bw>.5)c=vec3(L(c));
  if(clipw>.5){float hi=max(c.r,max(c.g,c.b));if(hi>=.996)c=vec3(1,.1,.1);else if(hi<=.008)c=vec3(.1,.45,1);}
+ if(lutamt>0.&&clipw<.5)c+=(hash12(gl_FragCoord.xy+17.3)+hash12(gl_FragCoord.xy+71.9)-1.)/255.;
  gl_FragColor=vec4(clamp(c,0.,1.),1);
 }`;
 
@@ -240,7 +286,7 @@ class Engine {
     const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     if (this.base) this.base.width = 0; // lepas memori foto sebelumnya
-    this.base = c; this.live = null; this.hk = this.mk = null; this.cache = [];
+    this.base = c; this.live = null; this.hk = this.mk = null; this.cache = []; this.raster = null;
   }
   setVideo(video, w, h) { // frame diambil langsung dari <video> setiap render
     const base = { width: w, height: h, getContext: () => { // salinan frame hanya saat eyedropper butuh
@@ -248,25 +294,28 @@ class Engine {
       const g = c.getContext('2d'); g.drawImage(video, 0, 0, c.width, c.height); return g;
     } };
     if (this.base) this.base.width = 0;
-    this.base = base; this.live = video; this.hk = this.mk = null; this.cache = [];
+    this.base = base; this.live = video; this.hk = this.mk = null; this.cache = []; this.raster = null;
   }
   upload(unit, ...args) { const g = this.gl; g.activeTexture(g.TEXTURE0 + unit); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, ...args); }
   prepare(edit) { // heal & mask hanya dihitung ulang bila berubah
     const g = this.gl, live = this.live, heals = live ? [] : edit.heals || [], B = this.base;
-    // video: heal & kuas tidak dijalankan per frame
-    const masks = live ? (edit.masks || []).map(m => ({ ...m, comps: m.comps.filter(c => c.type !== 'brush') })) : edit.masks || [];
+    // video: heal, kuas, dan wand tidak dijalankan per frame
+    const masks = live ? (edit.masks || []).map(m => ({ ...m, comps: m.comps.filter(c => !STATIC.includes(c.type)) })) : edit.masks || [];
     const hk = JSON.stringify(heals);
     if (live) this.upload(0, g.RGBA, g.UNSIGNED_BYTE, live);
     else if (hk !== this.hk) {
       const c = this.work ||= el('canvas'); c.width = B.width; c.height = B.height; c.getContext('2d').drawImage(B, 0, 0); // set width = kosongkan
       applyHeals(c, heals); this.upload(0, g.RGBA, g.UNSIGNED_BYTE, c); this.hk = hk;
     }
-    const keys = masks.map(m => JSON.stringify(m.comps)), mk = keys.join('|');
+    // seleksi dari warna piksel butuh peta mask yang lebih halus
+    const smart = masks.some(m => m.comps.some(c => c.type === 'smart' || c.type === 'wand'));
+    if (smart) this.raster ||= new PickRaster(B);
+    const keys = masks.map(m => JSON.stringify([m.comps, m.inv, smart])), mk = keys.join('|');
     if (mk !== this.mk) {
-      const s = Math.min(1, 768 / Math.max(B.width, B.height)), W = masks.length ? Math.round(B.width*s) : 1, H = masks.length ? Math.round(B.height*s) : 1;
+      const s = Math.min(1, (smart ? PICK_MAX : 768) / Math.max(B.width, B.height)), W = masks.length ? Math.round(B.width*s) : 1, H = masks.length ? Math.round(B.height*s) : 1;
       const data = new Uint8Array(W*H*4);
       masks.forEach((m, i) => {
-        if (this.cache[i]?.key !== keys[i]) this.cache[i] = { key: keys[i], d: maskAlpha(m, W, H) };
+        if (this.cache[i]?.key !== keys[i]) this.cache[i] = { key: keys[i], d: maskAlpha(m, W, H, this.raster) };
         for (let p = 0; p < W*H; p++) data[p*4+i] = this.cache[i].d[p*4+3];
       });
       this.upload(2, W, H, 0, g.RGBA, g.UNSIGNED_BYTE, data); this.mk = mk;
@@ -281,6 +330,15 @@ class Engine {
     g.uniform4f(this.u('crop'), c.x, c.y, c.w, c.h); g.uniform1f(this.u('angle'), c.angle*Math.PI/180); g.uniform1f(this.u('turn'), c.turn);
     g.uniform2f(this.u('flip'), c.fh ? 1 : 0, c.fv ? 1 : 0);
     g.uniform1f(this.u('A'), B.width/B.height); g.uniform1f(this.u('ov'), this.ov ?? -1);
+    // ov >= 10 = overlay titik kontrol ke-(ov-10)
+    g.uniform1f(this.u('u_upShow'), (this.ov ?? -1) >= 10 ? this.ov - 10 : -1);
+    const ups = (edit.upoints || []).slice(0, 8), pad = f => [...Array(8)].flatMap((_, i) => f(ups[i] || { x: 0, y: 0, r: 0, col: [0,0,0], sl: 1, sc: 1 }));
+    g.uniform1i(this.u('u_upCount'), ups.length); g.uniform1f(this.u('u_aspect'), B.width/B.height);
+    g.uniform2fv(this.u('u_upPos[0]'), pad(p => [p.x, p.y]));
+    g.uniform1fv(this.u('u_upRadius[0]'), pad(p => [p.r]));
+    g.uniform3fv(this.u('u_upColor[0]'), pad(p => p.col));
+    g.uniform2fv(this.u('u_upSigma[0]'), pad(p => [p.sl, p.sc]));
+    g.uniform3fv(this.u('u_upAdj[0]'), pad(p => [p.b || 0, p.c || 0, p.s || 0]));
     const each = f => [0,1,2,3].flatMap(i => f(masks[i] || { adj: {}, range: { type: 0, col: [0,0,0] } }));
     const n = (m, ...k) => k.map(x => (m.adj[x] || 0)/100);
     g.uniform4fv(this.u('ma'), each(m => n(m, 'exposure','contrast','saturation','temp')));
@@ -294,6 +352,8 @@ class Engine {
     this.prepare(edit); g.activeTexture(g.TEXTURE1);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, 256, 1, 0, g.RGBA, g.UNSIGNED_BYTE, lut);
     FLOATS.forEach(k => g.uniform1f(this.u(k), v(k)));
+    // mask merah hanya pratinjau: tidak pernah ikut saat ekspor video
+    g.uniform1f(this.u('skShow'), this.skinShow && !(typeof vexp !== 'undefined' && vexp) ? 1 : 0);
     g.uniformMatrix3fv(this.u('wbm'), false, columns(wbMatrix(v('temp'), v('tint'))));
     g.uniform1f(this.u('gseed'), this.seed || 0); g.uniform1f(this.u('clipw'), this.clip ? 1 : 0);
     g.uniform1f(this.u('mirror'), a.mirror || 0); g.uniform1f(this.u('kal'), a.kal || 0);

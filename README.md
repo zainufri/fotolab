@@ -1,4 +1,4 @@
-# Con/trast
+# Torro
 
 Editor foto yang berjalan di browser, bisa dipasang sebagai aplikasi (PWA) dan dipakai offline. Foto diproses dan disimpan di perangkatmu, tidak diunggah ke server.
 
@@ -19,6 +19,8 @@ Dibuat dengan HTML, CSS, dan JavaScript murni, tanpa framework dan tanpa proses 
 - Mirror dan kaleidoskop (di Effects)
 - Heal dan Clone
 - Mask: brush, linear, dan radial (maksimal 4), bisa dibatasi berdasarkan luminance atau warna; urutan mask dan shape bisa disusun ulang dengan diseret
+- Alat mask: brush (dengan opsi Stop at edges), Magic Wand, lasso, linear, radial. Brush dan Wand hanya untuk foto
+- Tab Point: selective control points (maksimal 8) dengan Area size, Brightness, Contrast, dan Saturation (foto dan video)
 - Perspektif 4 titik untuk meluruskan bidang, ada di tab Optics bersama transformasi lensa
 
 **Video (Color Grader & Film Look)**

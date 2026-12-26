@@ -111,6 +111,22 @@ ov.onpointerup = ov.onpointercancel = e => {
 
 /* ---------- Panel ---------- */
 ICON.Heal[0] = 'Retouch'; PARTS.heals = 'Retouch'; opened.add('Tool').add('Apply with').add('Whole photo');
+// baris geser: roda mouse menggeser ke samping, pilihan aktif selalu kelihatan
+const ROWS = '#panel :is(.tools,.tiles)';
+document.addEventListener('wheel', e => {
+  const r = e.target.closest?.(ROWS);
+  if (!r || r.scrollWidth <= r.clientWidth) return;
+  e.preventDefault(); r.scrollLeft += e.deltaX || e.deltaY;
+}, { passive: false });
+new MutationObserver(() => {
+  for (const r of document.querySelectorAll(ROWS)) {
+    const on = r.querySelector(':scope > .on');
+    if (!on || r.dataset.seen || !r.clientWidth) continue;
+    r.dataset.seen = 1;
+    const a = on.getBoundingClientRect(), b = r.getBoundingClientRect();
+    r.scrollLeft += a.left - b.left - (b.width - a.width) / 2;
+  }
+}).observe(document.body, { childList: true, subtree: true });
 TABS.Heal = () => {
   const auto = cur.edit.heals.find(s => s.mode === 'auto'), out = el('output', { value: auto?.amt || 0 });
   const inp = el('input', { type: 'range', min: 0, max: 100, value: auto?.amt || 0, oninput: () => out.value = inp.value,
@@ -122,7 +138,7 @@ TABS.Heal = () => {
   const act = (fn) => () => { fn(); changed(); panel(); };
   const names = el('div', { className: 'tools' }, ...RT.map(([k, n, art]) => { const b = btn('', () => { T.mode = k; T.picking = false; if (k !== 'clone') T.source = null; panel(); }, T.mode === k); b.innerHTML = art + `<span>${n}</span>`; return b; }));
   return [sec('Tool', names,
-      note({ ...WARP, heal: 'Removes blemishes and small objects.', clone: T.source ? 'Copies from the source you picked.' : 'First pick where to copy from.', smooth: 'Evens skin tone, keeps pores.', teeth: 'Whitens teeth.', eyes: 'Brightens eyes.', red: 'Calms redness.', dodge: 'Lightens.', burn: 'Darkens.' }[T.mode]),
+      ...(T.mode === 'clone' && !T.source ? [note('First pick where to copy from.')] : []),
       ...(src ? [btn(T.source ? 'Change source' : 'Pick source', () => { T.picking = true; panel(); }, T.picking)] : [])),
     sec('Apply with', ...(WARP[T.mode] ? [] : [el('div', { className: 'how' }, how(false, 'Brush', !T.lasso), how(true, 'Lasso', T.lasso))]),
       ...(T.lasso && !WARP[T.mode] ? [note('Circle an area. The ends close when you lift.')] : [mini(T, 'hsize', 'Brush size', 1, 60, showBrush), mini(T, 'hsoft', 'Softness', 0, 100, showBrush)]),

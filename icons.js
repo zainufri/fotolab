@@ -22,7 +22,7 @@ const BY_SECTION = {
 };
 function iconify() {
   document.querySelectorAll('#panel button').forEach(b => {
-    const label = b.textContent.trim(), sec_ = b.closest('details')?.firstChild.textContent;
+    const label = (b.querySelector(':scope > span') || b).textContent.trim(), sec_ = b.closest('details')?.firstChild.textContent;
     if (b.classList.contains('tile')) {
       if (sec_ === 'Ratio' || sec_ === 'Grid' || (/\d/.test(label) && !label.startsWith("Rotate")) || /^Pick /.test(label)) return; // rasio, nomor mask/shape, 90°: angkanya perlu
       if (label === 'Shape') b.querySelector('svg').innerHTML = `<path d="${P.unshape}"/>`;

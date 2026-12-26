@@ -81,6 +81,9 @@ TABS.Color = () => {
       tslider('temp', 'Temp', grad('#3b82f6', '#ddd', '#f5b301')), tslider('tint', 'Tint', grad('#22c55e', '#ddd', '#d946ef')),
       tslider('vibrance', 'Vibrance', grad('#777', '#5b8fb0', '#e0559b')), tslider('saturation', 'Saturation', grad('#777', '#f44', '#fc0', '#3c6', '#36f'))),
     mixerSec(),
+    sec('Skin Tone', ...many([['skL','Brightness'],['skSh','Shadows'],['skMid','Midtones'],['skHi','Highlights'],['skC','Saturation'],['skH','Tint (rosy ↔ tan)'],['skA','Skin line align',0,100]]),
+      el('label', { className: 'switch' }, 'Show mask', el('input', { type: 'checkbox', checked: !!engine.skinShow, onchange: e => { engine.skinShow = e.target.checked; render(); } })),
+      btn('Reset skin tone', () => { for (const k of 'skL skSh skMid skHi skC skH skA'.split(' ')) delete a[k]; changed(); panel(); })),
     sec('Color grading', el('div', { className: 'grade' }, ...['Shadows', 'Midtones', 'Highlights', 'Global'].map((n, i) => {
       const w = wheel(i, n); w.querySelector('.sl span').textContent = 'Lum'; return w;
     })), slider('gblend', 'Blending', 0, 100), slider('gbal', 'Balance'))
@@ -146,15 +149,26 @@ overlay = screen => {
 };
 
 /* ---------- Efek: bentuk vignette, glow, lensa ---------- */
-Object.assign(DEF, { vmid: 50, vfeather: 60, gthresh: 75, gspread: 30 });
+Object.assign(DEF, { vmid: 50, vfeather: 60, gthresh: 75, gspread: 30, halhue: 9, halsat: 92 }); // 9° & 92% = merah halation lama
+// Halation dengan warna bebas; warna jalur slider mengikuti pilihan
+function halationUI() {
+  const a = cur.edit.adj, tint = () => `hsl(${a.halhue} 100% 55%)`;
+  const amount = tslider('halation', 'Halation', grad('#444', tint()), 0, 100);
+  const hue = tslider('halhue', 'Halation color', grad(...[0, 60, 120, 180, 240, 300, 360].map(h => `hsl(${h} 100% 55%)`)), 0, 360);
+  const sat = tslider('halsat', 'Color strength', grad('#fff', tint()), 0, 100);
+  const paint = () => { for (const [n, from] of [[amount, '#444'], [sat, '#fff']]) n.querySelector('input').style.setProperty('--track', grad(from, tint())); };
+  hue.querySelector('input').addEventListener('input', paint);
+  hue.querySelector('span').addEventListener('dblclick', paint);
+  return [amount, hue, sat];
+}
 const fxTab = TABS.Effects;
 TABS.Effects = () => {
-  const a = cur.edit.adj; a.vmid ??= 50; a.vfeather ??= 60; a.gthresh ??= 75; a.gspread ??= 30;
+  const a = cur.edit.adj; a.vmid ??= 50; a.vfeather ??= 60; a.gthresh ??= 75; a.gspread ??= 30; a.halhue ??= 9; a.halsat ??= 92;
   const list = fxTab();
   list.splice(1, 0,
     sec('Vignette', slider('vignette', 'Amount'), row(...['Highlight', 'Color', 'Paint'].map((n, i) => btn(n, () => { a.vmode = i*100; changed(); panel(); }, (a.vmode || 0) === i*100))),
       slider('vmid', 'Midpoint', 0, 100), slider('vround', 'Roundness'), slider('vfeather', 'Feather', 0, 100), slider('vhi', 'Protect highlights', 0, 100),
       slider('vx', 'Center X'), slider('vy', 'Center Y')),
-    sec('Glow & lens', slider('bloom', 'Bloom', 0, 100), tslider('halation', 'Halation', grad('#444', '#ff3a14'), 0, 100), slider('gthresh', 'Threshold', 0, 100), slider('gspread', 'Spread', 0, 100), tslider('ca', 'Chromatic aberration', grad('#36f', '#444', '#f33'))));
+    sec('Glow & lens', slider('bloom', 'Bloom', 0, 100), ...halationUI(), slider('gthresh', 'Threshold', 0, 100), slider('gspread', 'Spread', 0, 100), tslider('ca', 'Chromatic aberration', grad('#36f', '#444', '#f33'))));
   return list;
 };

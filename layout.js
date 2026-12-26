@@ -1,5 +1,5 @@
 // Layout ala Lightroom: semua edit dalam satu panel, rail tool di paling kanan
-const opened = new Set(['Light', 'Presence', 'Tone', 'Color', 'White balance', 'Color mixer', 'Perspective', 'Grid', 'Transform', 'Fisheye & lens', 'LUT (.cube)', 'Masks', 'Draw', 'Apply with', 'Shapes', 'Ratio', 'Rotate', 'Heal']);
+const opened = new Set(['Skin Tone', 'Light', 'Presence', 'Tone', 'Color', 'White balance', 'Color mixer', 'Perspective', 'Grid', 'Transform', 'Fisheye & lens', 'LUT (.cube)', 'Masks', 'Draw', 'Apply with', 'Shapes', 'Ratio', 'Rotate', 'Heal', 'Select area', 'Adjust', 'Control points', 'Adjust point']);
 function keepOpen() { // ingat section mana yang terbuka
   document.querySelectorAll('#panel details').forEach(d => {
     const t = d.firstChild.textContent; d.open = opened.has(t);
@@ -24,7 +24,7 @@ TABS.Color = () => {
 };
 TABS.Effects = () => pickSecs([...BASE.Effects(), ...BASE.Detail()], ['Presence', 'Noise reduction', 'Sharpening', 'Vignette', 'Glow & lens', 'Grain', 'Mirror', 'Kaleidoscope']);
 TABS.Crop = () => onPts() ? BASE.Optics() : [...BASE.Crop(), ...pickSecs(BASE.Optics(), ['Perspective', 'Transform', 'Fisheye & lens'])];
-TABS.Heal = BASE.Heal; TABS.Mask = BASE.Mask;
+TABS.Heal = BASE.Heal; TABS.Mask = BASE.Mask; TABS.Point = BASE.Point;
 tab = 'Light';
 
 // Garis terisi dari titik nol ke posisi slider

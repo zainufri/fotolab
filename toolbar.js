@@ -29,15 +29,18 @@ foldBtn.before(el('div', { id: 'sidetools' }, $('#snapBtn'), themeBtn));
 /* ---------- Preview preset: thumbnail dari foto aktif + tekan lama = coba di foto besar ---------- */
 // Sama persis dengan applyTo(): adj ditimpa, sisanya diganti, heals hanya jenis yang dipilih
 function presetEdit(p) {
-  const e = { ...structuredClone(cur.edit), history: [], snapshots: [] };
+  const e = { ...structuredClone(cur?.edit || newEdit()), history: [], snapshots: [] };
   const { healTypes, ...other } = structuredClone(p.data.other);
   if (healTypes) other.heals = [...(e.heals || []).filter(h => !healTypes.includes(healType(h))), ...other.heals].sort((a, b) => (b.mode === 'auto') - (a.mode === 'auto'));
   Object.assign(e.adj, p.data.adj); return Object.assign(e, other);
 }
 let pvEngine, pvSrc, pvTimer = 0;
+const coverImg = new Image();
+coverImg.onload = () => { if (!cur) leftUI(); };
+coverImg.src = 'cover.jpg';
 const pvCache = new Map(), pvQueue = new Set();
 function presetShot(p) {
-  const live = engine.live, src = live || engine.base;
+  const live = cur ? engine.live : null, src = cur ? live || engine.base : coverImg.naturalWidth ? coverImg : null;
   if (!src?.width && !live?.videoWidth) return '';
   const frame = live ? live.currentSrc + Math.round(live.currentTime) : src;
   if (pvEngine?.gl.isContextLost()) pvEngine = pvSrc = null;
@@ -46,10 +49,10 @@ function presetShot(p) {
     const w = live ? live.videoWidth : src.width, h = live ? live.videoHeight : src.height, k = Math.min(1, 480 / Math.max(w, h));
     pvEngine.setImage(src, w * k, h * k); pvSrc = frame; pvCache.clear();
   }
-  const e = presetEdit(p), key = cur.id + JSON.stringify(e);
+  const e = presetEdit(p), key = (cur?.id || 'cover') + JSON.stringify(e);
   if (!pvCache.has(key)) {
     // video tidak menjalankan heal & kuas, jadi thumbnail-nya juga tidak
-    const r = live ? { ...e, heals: [], masks: e.masks.map(m => ({ ...m, comps: m.comps.filter(c => c.type !== 'brush') })) } : e;
+    const r = live ? { ...e, heals: [], masks: e.masks.map(m => ({ ...m, comps: m.comps.filter(c => !STATIC.includes(c.type)) })) } : e;
     pvEngine.render(r, makeLut(r.curves));
     if (pvCache.size > 100) pvCache.clear();
     pvCache.set(key, pvEngine.cv.toDataURL('image/jpeg', .85));
@@ -60,7 +63,7 @@ function pvNext() { // satu thumbnail per giliran supaya UI tidak macet
   const img = pvQueue.values().next().value; pvTimer = 0;
   if (!img) return;
   pvQueue.delete(img);
-  if (img.isConnected && cur) try { const url = presetShot(img.preset); if (url) img.src = url; } catch (e) { console.warn('Preset preview:', e); }
+  if (img.isConnected) try { const url = presetShot(img.preset); if (url) img.src = url; } catch (e) { console.warn('Preset preview:', e); }
   if (pvQueue.size) pvTimer = setTimeout(pvNext);
 }
 const pvSeen = new IntersectionObserver(list => {
@@ -110,7 +113,6 @@ leftUI = () => {
   d?.querySelectorAll('.item:not(.two) > button:first-child').forEach((b, i) => {
     const p = presets[i]; if (!p) return;
     holdToTry(b, p); b.classList.add('pbtn');
-    if (!cur) return;
     const img = el('img', { className: 'pthumb', alt: '', draggable: false });
     if (old[i]) img.src = old[i]; // tahan gambar lama sampai yang baru jadi, tanpa kedip
     img.preset = p; b.prepend(img); pvSeen.observe(img);
@@ -127,16 +129,60 @@ const baseCopy = copySettings;
 copySettings = async () => { await baseCopy(); pasteBtn.disabled = !clip; };
 zoombar.append(copyBtn, pasteBtn);
 
-/* ---------- Zoom: slider di bawah foto, Fit masuk menu mata ---------- */
-const zRange = el('input', { type: 'range', min: 0, max: 100, value: 0, ariaLabel: 'Zoom' });
-const zVal = el('output', { textContent: '100%' });
-const zBar = el('div', { id: 'zbar' }, el('span', { textContent: 'Zoom' }), zRange, zVal);
-stage.append(zBar);
-for (const t of ['wheel', 'pointerdown', 'dblclick']) zBar.addEventListener(t, e => e.stopPropagation());
-const Z_MAX = 8; // skala log, 100% .. 800%
-zRange.oninput = () => zoomTo(Z_MAX ** (zRange.value / 100));
-const basePlace = place;
-place = () => { basePlace(); zRange.value = Math.log(Math.max(1, ZOOM)) / Math.log(Z_MAX) * 100; zVal.textContent = Math.round(ZOOM * 100) + '%'; };
+/* ---------- Zoom: cubit, scroll, atau ketuk dua kali; Fit ada di menu mata ---------- */
 const fitBtn = zb('zfitm', 'Fit to screen', ico('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'), fit);
 fitBtn.dataset.label = 'Fit to screen';
 moreMenu.prepend(fitBtn);
+
+/* ---------- Filmstrip mengikuti foto aktif ---------- */
+let stripAt = '';
+const followStrip = strip;
+strip = () => {
+  const s = $('#strip'), x = s.scrollLeft, y = s.scrollTop;
+  followStrip(); // isinya dibangun ulang, jadi posisi gulir harus dikembalikan
+  s.scrollLeft = x; s.scrollTop = y;
+  const on = s.querySelector('.th.on');
+  if (inGallery() || !on || !s.clientWidth) { stripAt = ''; return; }
+  const at = vid ? 'video' : cur?.id;
+  if (at === stripAt) return; // foto sama: biarkan posisi yang digeser sendiri
+  stripAt = at;
+  const a = on.getBoundingClientRect(), b = s.getBoundingClientRect();
+  s.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2);
+};
+stripBtn.addEventListener('click', () => strip());
+
+/* ---------- Import & Video hanya di Galeri; di layar sempit pindah ke bar atas ---------- */
+const adds = el('div', { id: 'adds' }, importBtn, ...[...nav.children].filter(c => c.matches('.btn') && c !== importBtn));
+function placeAdds() {
+  if (!roomy.matches && document.body.classList.contains('gal')) head.append(adds); else seg.after(adds);
+}
+const placedMode = setMode;
+setMode = m => { placedMode(m); placeAdds(); };
+[roomy, phone, zoomTop].forEach(m => m.addEventListener('change', placeAdds));
+
+/* ---------- Galeri kosong & judul menu ---------- */
+const welcomedStrip = strip;
+strip = () => {
+  welcomedStrip();
+  const none = !photos.length && !videoItem();
+  document.body.classList.toggle('nophoto', none);
+  if (none) $('#strip').append(el('div', { id: 'welcome' },
+    el('b', { textContent: 'No photos yet' }), el('span', { textContent: 'Add a photo or video to start editing.' }),
+    btn('Import photos', () => $('#file').click(), true)));
+  if (inGallery()) title.replaceChildren(el('b', { textContent: 'Gallery' }), el('span', { textContent: `${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}` }));
+};
+
+/* ---------- Menu samping: bagian sesuai mode, buka/tutup diingat ---------- */
+const secOpen = { History: false };
+const tidyLeft = leftUI;
+leftUI = () => {
+  tidyLeft();
+  $('#left').querySelectorAll('details').forEach(d => {
+    const name = d.firstChild.textContent;
+    d.dataset.sec = name; d.open = secOpen[name] ?? true;
+    d.ontoggle = () => secOpen[name] = d.open;
+  });
+};
+railBox.addEventListener('click', e => { const b = e.target.closest('button'); if (b) secOpen[b.title] = true; }, true);
+
+placeAdds(); leftUI(); strip();

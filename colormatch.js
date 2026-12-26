@@ -1,21 +1,31 @@
 // Color Match: pindahkan mood warna gambar referensi ke 3D LUT (.cube), offline.
 // Reinhard color transfer di OKLab, opsional per zona (shadow/mid/highlight) dan histogram matching untuk L.
 const CM = (() => {
-  const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
-  const gam = v => v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055;
-  const clamp = v => Math.min(1, Math.max(0, v));
+  // Number.isFinite dulu: Math.min/max meneruskan NaN apa adanya
+  const clamp = v => Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+  const lin = v => { v = Math.max(0, v); return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
+  const gam = v => { v = Math.max(0, v); return v <= .0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - .055; };
   const toLab = (r, g, b) => { // matriks Björn Ottosson
     r = lin(r); g = lin(g); b = lin(b);
     const l = Math.cbrt(.4122214708*r + .5363325363*g + .0514459929*b), m = Math.cbrt(.2119034982*r + .6806995451*g + .1073969566*b), s = Math.cbrt(.0883024619*r + .2817188376*g + .6299787005*b);
     return [.2104542553*l + .793617785*m - .0040720468*s, 1.9779984951*l - 2.428592205*m + .4505937099*s, .0259040371*l + .7827717662*m - .808675766*s];
   };
-  const toRgb = (L, a, b) => {
+  const linearRgb = (L, a, b) => {
     const l = (L + .3963377774*a + .2158037573*b) ** 3, m = (L - .1055613458*a - .0638541728*b) ** 3, s = (L - .0894841775*a - 1.291485548*b) ** 3;
-    return [4.0767416621*l - 3.3077115913*m + .2309699292*s, -1.2684380046*l + 2.6097574011*m - .3413193965*s, -.0041960863*l - .7034186147*m + 1.707614701*s].map(v => clamp(gam(clamp(v))));
+    return [4.0767416621*l - 3.3077115913*m + .2309699292*s, -1.2684380046*l + 2.6097574011*m - .3413193965*s, -.0041960863*l - .7034186147*m + 1.707614701*s];
+  };
+  // di luar gamut: a & b diskala bersama sebanding dengan jauhnya keluar gamut, sisanya dijepit.
+  // Sengaja rumus langsung (bukan pencarian batas) supaya warna bertetangga tidak melompat.
+  const toRgb = (L, a, b) => {
+    L = clamp(L); a = Number.isFinite(a) ? a : 0; b = Number.isFinite(b) ? b : 0;
+    let c = linearRgb(L, a, b);
+    const over = Math.max(0, ...c.map(v => Math.max(v - 1, -v)));
+    if (over > 0) { const k = 1 / (1 + over); c = linearRgb(L, a * k, b * k); }
+    return c.map(v => clamp(gam(v)));
   };
   const smooth = (x, y, v) => { const t = clamp((v - x) / (y - x)); return t * t * (3 - 2 * t); };
-  // bobot lembut supaya batas zona tidak menimbulkan banding
-  const zones = L => { const s = 1 - smooth(.25, .45, L), h = smooth(.55, .75, L); return [s, 1 - s - h, h]; };
+  // transisi lebar supaya beda warna antar zona tidak terlihat sebagai garis
+  const zones = L => { const s = 1 - smooth(.15, .55, L), h = smooth(.45, .85, L); return [s, 1 - s - h, h]; };
 
   function moments(px, weight) {
     let n = 0; const sum = [0,0,0], sq = [0,0,0];
@@ -45,21 +55,58 @@ const CM = (() => {
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; ref[mid] <= q ? lo = mid : hi = mid; }
     return (lo + clamp((q - ref[lo]) / (ref[hi] - ref[lo] || 1))) / 256;
   }
-  // rasio σ dibatasi: sumber yang nyaris polos tidak boleh meledak jadi warna neon
-  const move = (v, s, r, c) => r.mean[c] + Math.min(3, r.sd[c] / Math.max(s.sd[c], 1e-4)) * (v - s.mean[c]);
+  // Kurva L dari histogram matching, dihaluskan lalu kemiringannya dikunci 0.5..2 (hitam & putih tetap di ujung)
+  const SEG = 64, LO = .5 / SEG, HI = 2 / SEG, curves = new WeakMap();
+  function toneCurve(src, ref) {
+    const hit = curves.get(src); if (hit?.ref === ref) return hit.y;
+    const raw = Array.from({ length: SEG + 1 }, (_, i) => matchL(i / SEG, src.cdf, ref.cdf));
+    let d = raw.slice(1).map((v, i) => v - raw[i]);
+    for (let n = 0; n < 6; n++) d = d.map((v, i) => (d[Math.max(0, i-1)] + 2*v + d[Math.min(SEG-1, i+1)]) / 4);
+    d = d.map(v => Math.min(HI, Math.max(LO, v)));
+    // total harus kembali 1: kekurangan/kelebihan dibagi ke segmen yang masih punya ruang
+    const off = 1 - d.reduce((s, v) => s + v, 0), room = d.map(v => off > 0 ? HI - v : v - LO), all = room.reduce((s, v) => s + v, 0);
+    if (all) d = d.map((v, i) => v + off * room[i] / all);
+    const y = [0]; for (const v of d) y.push(y.at(-1) + v);
+    curves.set(src, { ref, y });
+    return y;
+  }
+  const along = (y, L) => { const x = clamp(L) * SEG, i = Math.min(SEG - 1, Math.floor(x)); return y[i] + (y[i+1] - y[i]) * (x - i); };
+  // tanpa histogram: ujung dibengkokkan, bukan dipotong, supaya detail tidak jadi bidang rata
+  const soft = (v, k = .02) => v < k ? k * Math.exp((v - k) / k) : v > 1 - k ? 1 - k * Math.exp((1 - k - v) / k) : v;
+  // Reinhard: rasio σ dijepit, lebih ketat untuk warna (a, b)
+  const RATIO = [[.5, 2], [.5, 1.5], [.5, 1.5]];
+  const ratio = (s, r, c) => Math.min(RATIO[c][1], Math.max(RATIO[c][0], r.sd[c] / Math.max(s.sd[c], 1e-4)));
+  const move = (v, s, r, c) => r.mean[c] + ratio(s, r, c) * (v - s.mean[c]);
+  // geseran warna tiap zona tidak boleh menjauh lebih dari ZONE dari geseran keseluruhan
+  const ZONE = .06;
+  function moveZone(v, src, ref, z, c) {
+    const s = src.zone[z], r = ref.zone[z];
+    if (!s || !r) return move(v, src.all, ref.all, c);
+    const all = ref.all.mean[c] - src.all.mean[c], shift = Math.min(all + ZONE, Math.max(all - ZONE, r.mean[c] - s.mean[c]));
+    return s.mean[c] + shift + ratio(s, r, c) * (v - s.mean[c]);
+  }
   function transfer(rgb, src, ref, opt) {
     const lab = toLab(...rgb);
-    const L = opt.histogram ? matchL(lab[0], src.cdf, ref.cdf) : move(lab[0], src.all, ref.all, 0);
+    const L = opt.histogram ? along(toneCurve(src, ref), lab[0]) : soft(move(lab[0], src.all, ref.all, 0));
     const w = opt.split ? zones(lab[0]) : null;
-    const ab = [1, 2].map(c => !w ? move(lab[c], src.all, ref.all, c)
-      : w.reduce((sum, k, z) => { const both = src.zone[z] && ref.zone[z]; return sum + k * move(lab[c], both ? src.zone[z] : src.all, both ? ref.zone[z] : ref.all, c); }, 0));
-    return toRgb(clamp(L), ...ab);
+    const ab = [1, 2].map(c => w ? w.reduce((sum, k, z) => sum + k * moveZone(lab[c], src, ref, z, c), 0) : move(lab[c], src.all, ref.all, c));
+    return toRgb(L, ...ab);
   }
-  function cube(title, N, f) { // R berubah paling cepat, lalu G, lalu B
-    const out = [`TITLE "${title.replace(/["\r\n]/g, '')}"`, `LUT_3D_SIZE ${N}`];
-    for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++)
-      out.push(f([r / (N-1), g / (N-1), b / (N-1)]).map(v => v.toFixed(6)).join(' '));
-    return out.join('\n') + '\n';
+  // haluskan SELISIH terhadap identitas: patahan di kurva hilang, LUT netral tetap persis netral
+  function relax(v, N, passes) {
+    const d = v.map((p, i) => p.map((x, c) => x - [i % N, Math.floor(i / N) % N, Math.floor(i / N / N)][c] / (N-1)));
+    let a = d;
+    for (let n = 0; n < passes; n++) for (const step of [1, N, N*N]) a = a.map((p, i) => {
+      const at = Math.floor(i / step) % N, lo = a[at > 0 ? i - step : i], hi = a[at < N-1 ? i + step : i];
+      return p.map((x, c) => (lo[c] + 2*x + hi[c]) / 4);
+    });
+    return v.map((p, i) => p.map((x, c) => x - d[i][c] + a[i][c]));
+  }
+  function cube(title, N, f, passes = 0) { // R berubah paling cepat, lalu G, lalu B
+    let v = [];
+    for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) v.push(f([r / (N-1), g / (N-1), b / (N-1)]).map(clamp));
+    if (passes) v = relax(v, N, passes);
+    return [`TITLE "${title.replace(/["\r\n]/g, '')}"`, `LUT_3D_SIZE ${N}`, ...v.map(p => p.map(x => clamp(x).toFixed(6)).join(' '))].join('\n') + '\n';
   }
   return { stats, transfer, cube, toLab, toRgb };
 })();
@@ -94,7 +141,7 @@ function cmSource() { // tampilan saat ini SEBELUM LUT (LUT diterapkan setelah p
   return s;
 }
 async function cmStore(id, title, src, ref) {
-  const text = CM.cube(title, 33, rgb => CM.transfer(rgb, src, ref, cmOpt));
+  const text = CM.cube(title, 33, rgb => CM.transfer(rgb, src, ref, cmOpt), 6);
   await DB.put('blobs', text, 'lut:' + id); LUTS.set(id, { ...parseCube(text), id });
   engine.lk = null; // tekstur LUT harus diunggah ulang
 }

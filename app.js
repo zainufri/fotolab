@@ -58,36 +58,46 @@ const sec = (title, ...kids) => el('details', { open: true }, el('summary', { te
 const many = list => list.map(s => slider(...s));
 const COLORS = ['Red','Orange','Yellow','Green','Aqua','Blue','Purple','Magenta'];
 
-function curveUI() {
-  const c = el('canvas', { id: 'curve', width: 256, height: 256 }), g = c.getContext('2d');
-  let drag = -1;
+function curveUI() { // SVG: garis vektor, tetap tajam di layar apa pun dan ukuran berapa pun
+  const NS = 'http://www.w3.org/2000/svg', PAD = 14, S = 256, BOX = S + 2*PAD; // PAD: titik di sudut tidak terpotong
+  const node = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+  const c = node('svg', { id: 'curve', viewBox: `${-PAD} ${-PAD} ${BOX} ${BOX}`, role: 'img', 'aria-label': 'Tone curve' });
+  const grid = node('path', { class: 'grid', d: `M0 0H${S}V${S}H0zM64 0V${S}M128 0V${S}M192 0V${S}M0 64H${S}M0 128H${S}M0 192H${S}` });
+  const base = node('path', { class: 'base', d: `M0 ${S}L${S} 0` });
+  const line = node('path', { class: 'line' }), dots = node('g', {});
+  c.append(grid, base, line, dots);
+  let drag = -1, off = [0, 0], tapped = null, last = 0;
   const pts = () => cur.edit.curves[chan];
   const paint = () => {
-    g.clearRect(0,0,256,256); const lt = document.documentElement.classList.contains('light'); g.strokeStyle = lt ? '#cfd1d1' : '#333';
-    for (let i = 64; i < 256; i += 64) { g.strokeRect(i,0,0,256); g.strokeRect(0,i,256,0); }
-    g.strokeStyle = { rgb: lt ? '#161717' : '#ddd', r: lt ? '#d33' : '#f66', g: lt ? '#282' : '#6d6', b: lt ? '#25c' : '#69f' }[chan]; g.lineWidth = 2; g.beginPath();
-    const f = spline(pts()); for (let x = 0; x <= 256; x++) g.lineTo(x, 256 - f(x/256)*256); g.stroke();
-    pts().forEach(p => { g.beginPath(); g.arc(p[0]*256, 256-p[1]*256, 6, 0, 7); g.stroke(); }); g.lineWidth = 1;
+    c.dataset.chan = chan;
+    const f = spline(pts()), xs = [...Array(513).keys()].map(i => i / 512).concat(pts().map(p => p[0])).sort((a, b) => a - b);
+    line.setAttribute('d', 'M' + xs.map(x => `${(x*S).toFixed(2)} ${(S - f(x)*S).toFixed(2)}`).join('L'));
+    dots.replaceChildren(...pts().map((p, i) => node('circle', { cx: p[0]*S, cy: S - p[1]*S, r: i === drag ? 9 : 7, class: i === drag ? 'on' : '' })));
   };
-  const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX-r.left)/r.width, 1-(e.clientY-r.top)/r.height].map(v => Math.min(1, Math.max(0, v))); };
-  let last = 0;
+  const clamp = v => Math.min(1, Math.max(0, v));
+  const pos = e => { const r = c.getBoundingClientRect(), k = BOX / r.width; return [((e.clientX-r.left)*k - PAD) / S, 1 - ((e.clientY-r.top)*k - PAD) / S]; };
   c.onpointerdown = e => {
-    const p = pos(e), a = pts(); c.setPointerCapture(e.pointerId);
-    drag = a.findIndex(q => Math.hypot(q[0]-p[0], q[1]-p[1]) < .07);
-    if (drag > 0 && drag < a.length-1 && e.timeStamp - last < 300) { a.splice(drag, 1); drag = -1; }
-    else if (drag < 0 && p[0] > a[0][0] && p[0] < a[a.length-1][0]) { drag = a.findIndex(q => q[0] > p[0]); a.splice(drag, 0, p); }
-    last = e.timeStamp; paint(); changed();
+    const p = pos(e), a = pts(), reach = 22 * BOX / c.getBoundingClientRect().width / S; // radius sentuh 22 px
+    c.setPointerCapture(e.pointerId);
+    const far = a.map(q => Math.hypot(q[0]-p[0], q[1]-p[1])), near = far.indexOf(Math.min(...far)); // titik TERDEKAT
+    drag = far[near] < reach ? near : -1;
+    if (drag > 0 && drag < a.length-1 && a[drag] === tapped && e.timeStamp - last < 350) { a.splice(drag, 1); drag = -1; changed(); }
+    else if (drag < 0 && p[0] > a[0][0] && p[0] < a[a.length-1][0]) { drag = a.findIndex(q => q[0] > p[0]); a.splice(drag, 0, [p[0], clamp(p[1])]); changed(); }
+    off = drag < 0 ? [0, 0] : [a[drag][0] - p[0], a[drag][1] - p[1]]; // titik tidak meloncat ke jari
+    tapped = a[drag] ?? null; last = e.timeStamp; paint();
   };
   c.onpointermove = e => {
     if (drag < 0) return;
-    const a = pts(), p = pos(e);
+    const a = pts(), p = pos(e).map((v, i) => clamp(v + off[i]));
     p[0] = Math.min(a[drag+1] ? a[drag+1][0]-.01 : 1, Math.max(a[drag-1] ? a[drag-1][0]+.01 : 0, p[0]));
-    a[drag] = p; paint(); changed();
+    if (p[0] === a[drag][0] && p[1] === a[drag][1]) return;
+    a[drag] = p; tapped = p; paint(); changed();
   };
-  c.onpointerup = c.onpointercancel = () => drag = -1;
+  c.onpointerup = c.onpointercancel = () => { drag = -1; paint(); };
   const btns = ['rgb','r','g','b'].map(k => el('button', { textContent: k.toUpperCase(), className: k === chan ? 'on' : '', onclick: () => { chan = k; panel(); } }));
+  const reset = el('button', { type: 'button', className: 'curvereset', textContent: 'Reset', onclick: () => { cur.edit.curves[chan] = [[0, 0], [1, 1]]; changed(); paint(); } });
   paint();
-  return sec('Tone curve', el('nav', {}, ...btns), c);
+  return sec('Tone curve', el('nav', {}, ...btns, reset), c, el('p', { className: 'note', textContent: 'Tap to add a point, double-tap a point to remove it.' }));
 }
 function wheel(i, label) {
   const a = cur.edit.adj, dot = el('i'), w = el('div', { className: 'wheel' }, dot);
@@ -177,7 +187,7 @@ $('#file').onchange = async e => {
     try {
       const bmp = await decode(f), s = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
       const c = el('canvas', { width: bmp.width*s, height: bmp.height*s }); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-      const p = { id: uid(), blobId: uid(), name: f.name, type: f.type, w: bmp.width, h: bmp.height, created: Date.now(), thumb: c.toDataURL('image/jpeg', .7), edit: newEdit(), albums: [], virtual: false };
+      const p = { id: uid(), blobId: uid(), name: f.name, type: f.type, w: bmp.width, h: bmp.height, created: Date.now(), thumb: c.toDataURL('image/jpeg', .7), edit: newEdit(), albums: album ? [album] : [], virtual: false };
       bmp.close(); await DB.put('blobs', f, p.blobId); await DB.put('photos', p); photos.push(p); first ||= p;
     } catch (err) { alert(`Couldn’t import ${f.name}: ${err?.message}`); }
   }

@@ -81,6 +81,7 @@ body.noR{grid-template-columns:var(--lw,240px) minmax(0,1fr) var(--rw,316px)}
 #left .item>button.act{flex:none;display:flex;align-items:center;justify-content:center;width:32px;min-height:32px;padding:0;color:#8d908f}
 #left .item>button.act:hover{background:var(--btn);color:#fff}
 #left .act svg{width:16px;height:16px}
+#left .item>button.more{width:40px;min-height:40px;font-size:20px}
 #left .item.two{gap:6px}#left .item.two>button{text-align:center;background:var(--btn)}
 #left .note{padding:2px 10px 6px;font-size:12px;color:#8d908f}
 /* Bar bisa diatur ukurannya */
@@ -95,7 +96,7 @@ header{flex-wrap:wrap;justify-content:center}
 #rs-rw::after,#rs-lw::after{width:3px;height:48px}#rs-bh::after{width:48px;height:3px}
 .gal #rs-rw,.gal #rs-bh{display:none}
 body:not(.gal) footer{height:var(--bh,96px)}
-body:not(.gal) .th img{height:calc(var(--bh,96px) - 22px)}
+body:not(.gal) .th img{height:calc(var(--bh,96px) - 22px);aspect-ratio:var(--r,1.5)}
 body:not(.gal) #filter{align-content:center}
 body:not(.gal) #filter .dd{min-height:0;height:20px;padding:0 8px;font-size:12px}
 .wheel{width:clamp(110px,50%,220px);height:auto;aspect-ratio:1}
@@ -169,6 +170,10 @@ body.nostrip:not(.gal) footer{display:none}
 #panel .how{display:flex;gap:2px;margin:6px 0;padding:3px;background:var(--btn);border-radius:12px}
 #panel .how button{flex:1;min-width:0;min-height:36px;padding:0 4px;background:none;border:0;border-radius:9px}
 #panel .how button.on{background:var(--tx);color:var(--pan)}
+#panel .tools.pick{grid-template-columns:repeat(3,1fr)}
+#panel .switch{display:flex;justify-content:space-between;align-items:center;min-height:40px;font-size:12px}
+#panel details.sub{border:0}#panel details.sub>summary{padding:8px 0;font-weight:400;font-size:12px;opacity:.7}
+#panel .how.points{flex-wrap:wrap}#panel .how.points button{flex:1 0 20%}
 #panel .acts{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0;border-block:1px solid var(--ln);margin:8px 0}
 #panel .acts button{flex:1;min-height:34px;background:none;border:1px solid var(--ln);border-radius:9px;white-space:nowrap}
 #panel .acts button.on{background:var(--btn);border-color:var(--tx);color:var(--tx)}
@@ -221,7 +226,6 @@ body{height:var(--app-h,100dvh)}
 #panel .swatches .swatch{width:min(20px,100%);height:auto;aspect-ratio:1}
 /* Bar kiri mode ikon */
 .railmark,#railx,#fold{display:none}
-.light .railmark{filter:invert(1)}
 @media(min-width:1100px){
 #fold{display:flex;flex:none;align-items:center;justify-content:center;margin-top:auto;min-height:40px;background:none;border:0}
 #fold svg,#railx svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7}
@@ -333,10 +337,113 @@ body.solo #soloX{display:block;position:absolute;z-index:9;top:calc(10px + env(s
 body.dragging::after{content:'Drop to import';position:fixed;inset:8px;z-index:20;display:grid;place-items:center;border:2px dashed var(--tx);border-radius:18px;background:#000a;color:#fff;font-size:18px;pointer-events:none}
 #zoom button:disabled{opacity:.35}
 #zout,#zin,#zfit{display:none!important}
-#zbar{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;z-index:3;display:flex;align-items:center;gap:10px;width:min(320px,calc(100% - 16px));padding:6px 14px;background:#191a1ae6;border:1px solid var(--ln);border-radius:12px;font-size:12px}
-#zbar input{flex:1;min-width:0;margin:0}#zbar output{min-width:38px;text-align:right}
-body:not(.has) #zbar,.cropping #zbar,.gal #zbar,body.solo #zbar{display:none}
-main #zoom{bottom:60px}.video main #zbar{bottom:116px}.video main #zoom{bottom:168px}
-.light #zbar{background:#fffffff2;color:var(--tx)}
 /* HP: toolbar menyatu dengan bar atas */
 @media (max-width:700px){header #zoom{order:9;position:static;display:flex;flex:none;background:none;margin-left:auto!important;gap:0;padding:0;margin:0;border:0;box-shadow:none}header #zoom button{min-width:34px;min-height:36px;padding:0 4px}header{justify-content:flex-start;flex-wrap:nowrap}.gal header #zoom,body:not(.has) header #zoom{display:none}}
+
+/* Import & Video: hanya di galeri (atau saat belum ada foto) */
+#adds{display:flex;flex-direction:column}
+body.has:not(.gal) #nav #adds{display:none}
+@media(max-width:1099px){
+body.gal header{justify-self:stretch;justify-content:flex-start;gap:8px;flex-wrap:nowrap}
+body.gal header .mini{display:block}
+body.gal header #export{display:none}
+header #adds{flex-direction:row-reverse;gap:8px;margin-left:auto}
+header #adds .btn{display:flex;align-items:center;gap:8px;min-height:40px;margin:0;padding:0 14px;white-space:nowrap}
+header #adds .btn:first-child{background:#fff;color:#111;font-weight:600}
+.light header #adds .btn:first-child{background:#161717;color:#fff}
+header #adds .btn span{display:inline}
+}
+/* Galeri kosong */
+body.nophoto.gal #filter{display:none}
+#welcome{flex:0 0 100%;grid-column:1/-1;align-self:center;display:flex;flex-direction:column;align-items:center;gap:10px;padding:18vh 24px;text-align:center}
+#welcome b{font-size:18px}#welcome span{opacity:.6}
+#welcome button{min-height:44px;margin-top:6px;padding:0 22px;background:var(--tx);color:var(--pan);font-weight:600}
+body:not(.gal) #welcome{display:none}
+
+/* Menu samping rapi: judul seragam, tombol tambah seragam */
+body.gal #left details[data-sec=Snapshot],body.gal #left details[data-sec=History],body:not(.gal) #left details[data-sec=Album]{display:none}
+body.gal #railx button:is([title=Snapshot],[title=History]),body:not(.gal) #railx button[title=Album]{display:none}
+#left summary{padding:10px 4px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.65}
+#left .note{padding:0 4px 8px}
+#left details>button:not(.on){margin:2px 0;min-height:40px}
+#left details>button:last-child:is([data-add]),#left button[data-add],#left .item.two>button{min-height:40px;background:none;border:1px solid var(--ln);text-align:center}
+#left .item.two>button{background:none}
+/* tombol Snapshot bawah menggandakan bagian Snapshot di atasnya */
+#sidetools #snapBtn{display:none}
+/* iPad potret: seluruh kotak kurva muat di panel bawah */
+@media(min-width:701px) and (max-width:1099px) and (orientation:portrait){#curve{max-width:calc(38dvh - 100px)}}
+/* Sakelar (bukan titik) untuk opsi on/off di panel mask */
+#panel .switch input[type=checkbox],#settings .opt input[type=checkbox]{width:36px;height:20px;border:0;border-radius:10px;background:radial-gradient(circle at 10px 10px,#fff 7px,#0000 8px) #555;flex:none}
+#panel .switch input[type=checkbox]:checked,#settings .opt input[type=checkbox]:checked{background:radial-gradient(circle at 26px 10px,#141414 7px,#0000 8px) #eee}
+.light #panel .switch input[type=checkbox]:checked,.light #settings .opt input[type=checkbox]:checked{background:radial-gradient(circle at 26px 10px,#fff 7px,#0000 8px) #161717}
+
+/* Ringkas: satu baris alat, kontrol lebih pendek */
+#panel summary{padding:8px 0}
+#panel .tools,#panel .tools.pick{display:flex;gap:4px;margin:4px 0;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
+#panel .tools button{flex:1 0 50px;gap:2px;min-height:42px;padding:4px 1px;font-size:10px;white-space:nowrap}
+#panel .tools .art{width:20px;height:17px}
+#panel .how{margin:4px 0;padding:2px;border-radius:10px}
+#panel .how button{min-height:30px}
+#panel .acts{gap:4px;padding:6px 0;margin:4px 0}
+#panel .acts button{min-height:30px;padding:0 6px}
+#panel .acts.bar{flex-wrap:nowrap}
+#panel .acts.bar button{min-width:0;padding:0;font-size:10.5px}
+#panel .acts.bar button:disabled{opacity:.35}
+#panel .tiles{gap:4px;margin:4px 0}
+#panel .tile{min-width:50px;min-height:44px;gap:2px;padding:4px;font-size:10px}
+#panel .tile .art{width:22px;height:18px}
+@media(pointer:coarse){#panel .how button,#panel .acts button{min-height:36px}#panel .tools button{min-height:46px}}
+#panel .tiles:has(>.tile:nth-child(5)){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;touch-action:pan-x pan-y}
+#panel .tiles:has(>.tile:nth-child(5))>.tile{flex:1 0 50px}
+#panel .tiles:has(>.tile:nth-child(5))>.tile.icononly{flex:1 0 38px;min-width:38px;min-height:38px;padding:0}
+#panel .tiles:has(>.tile:only-child){justify-content:flex-start;margin:4px 0}
+
+/* Settings */
+.u-off{display:none!important}
+.rail #setBtn span{display:none}
+#settings{box-sizing:border-box;width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;overflow-y:auto;padding:0 max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
+#settings[open]{display:grid;grid-template-columns:180px minmax(0,560px);grid-template-rows:auto 1fr;column-gap:32px;justify-content:center;align-content:start}
+#settings .head{grid-column:1/-1;position:sticky;top:0;z-index:2;background:inherit;padding:max(14px,env(safe-area-inset-top)) 0 10px;border-bottom:1px solid var(--ln);margin-bottom:12px}
+#settings nav{display:flex;flex-direction:column;gap:2px;align-self:start;position:sticky;top:76px}
+#settings nav button{text-align:left;min-height:38px;padding:0 12px;background:none;white-space:nowrap}
+#settings nav button.on{background:var(--tx);color:var(--pan)}
+#settings h4{margin:4px 0 8px;font-size:15px}
+@media(max-width:700px){#settings[open]{grid-template-columns:minmax(0,1fr)}#settings nav{flex-direction:row;overflow-x:auto;position:static}#settings h4{display:none}}
+#settings .head{display:flex;justify-content:space-between;align-items:center}#settings h3{margin:0}
+#settings .pick{display:flex;gap:4px;margin:8px 0}#settings .pick button{flex:1;min-height:36px}
+#settings .pick button.on{background:var(--tx);color:var(--pan)}
+#settings .opt{display:flex;align-items:center;gap:10px;min-height:40px;margin:0;font-size:13px}
+#settings .opt span{flex:1}
+#settings .opt i{display:flex;justify-content:center;width:22px;font-style:normal;font-size:11px}
+#settings .opt i svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
+#settings .row{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--ln)}
+#settings .row .name{flex:1;min-height:40px;text-align:left;background:none}
+#settings .row .opt span{display:none}
+#settings .inside{padding:0 0 8px 20px}
+#settings b{display:block;margin:12px 0 2px;font-size:11px;opacity:.65}
+#settings .reset{width:100%;min-height:36px;margin-top:14px}
+#settings .opt input[type=checkbox]{appearance:none;margin:0;cursor:pointer}
+
+/* Album sebagai folder */
+#albums{flex:0 0 100%;width:100%;grid-column:1/-1;text-align:left}
+#albums .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+#albums h2{margin:0;font-size:16px}#albums span{font-size:12px;opacity:.65}
+#albums .bar span{margin-right:auto}
+#albums .bar button{min-height:34px}
+#albums .folders{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+#albums .folders button{flex:0 0 120px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:6px}
+#albums .folders img,#albums .folders i{width:100%;height:80px;object-fit:cover;border-radius:6px;background:#8883}
+#albums .folders .new{align-items:center;justify-content:center}
+#albumPick{width:min(520px,92vw)}
+#albumPick .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;max-height:55vh;overflow-y:auto;margin-bottom:10px}
+#albumPick .grid button{padding:0;aspect-ratio:1;opacity:.45;border:2px solid transparent}
+#albumPick .grid button.on{opacity:1;border-color:var(--tx)}
+#albumPick img{width:100%;height:100%;object-fit:cover}
+#settings input[type=password]{width:100%;box-sizing:border-box;min-height:38px;margin-top:10px;padding:0 10px}
+#settings a{color:inherit;font-size:13px}
+#settings p{font-size:13px;line-height:1.5;margin:4px 0 8px}
+#settings .pick button{white-space:nowrap;min-width:0;padding:0 2px}
+.brand{font-size:20px;font-weight:600;padding:4px}
+.railmark{font-size:13px;font-weight:600;text-align:center}
+#nav .brand{width:auto}
+.rail .railmark{width:auto;height:auto}

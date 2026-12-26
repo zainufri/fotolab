@@ -7,6 +7,7 @@ const ICON = {
   Detail: ['Detail', 'M12 4l9 16H3z'],
   Optics: ['Optics', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8'],
   Mask: ['Mask', 'M4 4h16v16H4zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8'],
+  Point: ['Point', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4'],
   Heal: ['Heal', 'M4 15L15 4l5 5L9 20zM10 10l4 4'],
   Crop: ['Crop', 'M7 2v15h15M2 7h15v15']
 };
@@ -22,27 +23,30 @@ async function refreshThumb(p) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); p.thumb = c.toDataURL('image/jpeg', .8); await DB.put('photos', p);
 }
 let busy = false;
-paste = async () => {
-  if (!clip) return toast('Press Ctrl+C on an edited photo first');
+async function applyMany(data, label) { // ke semua foto tercentang, kalau tidak ada: foto aktif
   const list = sel.size ? chosen() : cur ? [cur] : [];
   if (busy || !list.length) return;
   busy = true;
   const failed = []; // satu foto bermasalah tidak menghentikan yang lain
   try {
     for (const [i, p] of list.entries()) {
-      toast(`Pasting ${i+1} of ${list.length}`);
+      toast(`Applying ${i+1} of ${list.length}`);
       try {
         if (!p.video && !(await DB.get('blobs', p.blobId))) throw new Error('original file is missing, import it again');
-        await applyTo(p, clip, 'Paste'); await refreshThumb(p);
+        await applyTo(p, data, label); await refreshThumb(p);
       } catch (e) { failed.push(`${p.name} (${e.message})`); }
     }
     sel.clear(); selecting = false; panel(); strip();
     const done = list.length - failed.length;
-    if (failed.length) ask(`Pasted to ${done} of ${list.length} photos. Failed: ${failed.join(', ')}`);
-    else toast(`Preset pasted to ${list.length} photos`);
+    if (failed.length) ask(`Applied to ${done} of ${list.length} photos. Failed: ${failed.join(', ')}`);
+    else toast(`${label} applied to ${list.length} ${list.length > 1 ? 'photos' : 'photo'}`);
   } finally { busy = false; }
+}
+paste = async () => {
+  if (!clip) return toast('Copy settings from a photo first');
+  await applyMany(clip, 'Paste');
 };
-const copy = async () => { if (!cur && !sel.size) return; await copySettings(); if (clip) toast('Copied. Select the target photos, then tap Paste.'); };
+const copy = async () => { if (!cur && !sel.size) return; await copySettings(); bar(); if (clip) toast('Copied. Select the target photos, then tap Paste.'); };
 
 let anchor = null;
 function toggle(p, range) {
@@ -56,6 +60,7 @@ const videoItem = () => vid?.item || draft?.item;
 function bar() {
   const p = chosen().length, n = p + (vsel ? 1 : 0); $('#bar').hidden = !n;
   $('#bar').replaceChildren(el('b', { textContent: `${n} selected` }),
+    ...(p === 1 ? [btn('Copy', copy)] : []), ...(p && clip ? [btn('Paste', () => paste())] : []),
     ...(p ? [btn('Save', () => $('#export').click())] : []), btn('Delete', () => removePhotos(chosen(), vsel)),
     btn('All', () => { visible().forEach(q => sel.add(q.id)); vsel = !!videoItem(); strip(); }),
     btn('Cancel', () => { sel.clear(); vsel = false; selecting = false; strip(); cullUI(); }));

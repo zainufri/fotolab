@@ -39,11 +39,12 @@ function applyHeals(c, heals) {
   }
 }
 // Satu mask = alpha kanvas; add = source-over, subtract = destination-out
-function maskAlpha(m, W, H) {
+function maskAlpha(m, W, H, raster) {
   const c = el('canvas', { width: W, height: H }), g = c.getContext('2d', { willReadFrequently: true });
   for (const k of m.comps) {
     const t = el('canvas', { width: W, height: H }), q = t.getContext('2d');
-    if (k.type === 'brush') dabs(q, k.pts, k.r, W, H, 0, 0, k.soft);
+    if (k.type === 'smart' || k.type === 'wand') { if (raster) q.drawImage(raster.canvasFor(k), 0, 0, W, H); }
+    else if (k.type === 'brush') dabs(q, k.pts, k.r, W, H, 0, 0, k.soft);
     else if (k.type === 'radial') { // elips: sumbu utama ke arah titik tarik, sumbu lain = R * sq
       const [a, b] = k.pts.map(p => [p[0]*W, p[1]*H]), R = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1, L = (W + H) * 20;
       q.translate(...a); q.rotate(Math.atan2(b[1]-a[1], b[0]-a[0])); q.scale(1, k.sq ?? 1);
@@ -56,7 +57,9 @@ function maskAlpha(m, W, H) {
     }
     g.globalCompositeOperation = k.op < 0 ? 'destination-out' : 'source-over'; g.globalAlpha = (k.alpha ?? 100)/100; g.drawImage(t, 0, 0);
   }
-  return g.getImageData(0, 0, W, H).data;
+  const out = g.getImageData(0, 0, W, H).data;
+  if (m.inv) for (let i = 3; i < out.length; i += 4) out[i] = 255 - out[i];
+  return out;
 }
 
 /* ---------- Kanvas interaktif ---------- */
@@ -118,7 +121,7 @@ function guidePaths(mode, w, h, turn = 0) {
   return n ? out.map(l => l.map(([x, y]) => [n & 1 ? w-x : x, n & 2 ? h-y : y])) : out;
 }
 function overlay(screen) {
-  const on = cur && ['Mask', 'Heal', 'Crop'].includes(tab);
+  const on = cur && ['Mask', 'Point', 'Heal', 'Crop'].includes(tab);
   ov.hidden = !on; if (!on) return;
   Object.assign(ov.style, { left: view.offsetLeft+'px', top: view.offsetTop+'px', width: view.offsetWidth+'px', height: view.offsetHeight+'px' });
   const W = ov.width = view.offsetWidth * Math.min(4, window.ZOOM || 1), H = ov.height = view.offsetHeight * Math.min(4, window.ZOOM || 1);
@@ -215,8 +218,8 @@ const baseShown = shown; // tab Crop menampilkan frame penuh
 shown = () => {
   let e = baseShown();
   // saat memakai alat, mirror/kaleidoskop disembunyikan supaya posisi jari pas dengan foto
-  if (['Crop', 'Mask', 'Heal'].includes(tab) || onPts()) e = { ...e, adj: { ...e.adj, mirror: 0, kal: 0 } };
+  if (['Crop', 'Mask', 'Point', 'Heal'].includes(tab) || onPts()) e = { ...e, adj: { ...e.adj, mirror: 0, kal: 0 } };
   return (tab === 'Crop' || onPts()) && e.crop ? { ...e, crop: { ...e.crop, x: 0, y: 0, w: 1, h: 1 } } : e;
 };
 const baseRender = render;
-render = () => { if (engine) engine.ov = tab === 'Mask' && T.show ? T.mask : -1; baseRender(); requestAnimationFrame(() => overlay(tab === 'Heal' && path ? start : null)); };
+render = () => { if (engine) engine.ov = maskView(); baseRender(); requestAnimationFrame(() => overlay(tab === 'Heal' && path ? start : null)); };

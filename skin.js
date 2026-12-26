@@ -1,9 +1,9 @@
 // Kerangka panel melayang: navigasi kiri, toolbar tengah, inspector kanan
 // hanya untuk iPad yang membuka aplikasi dari Layar Utama
 if (navigator.standalone && Math.min(screen.width, screen.height) >= 700) document.documentElement.classList.add('ipad-app');
-const logo = (src, cls) => el('img', { src, alt: 'Con/trast', className: cls });
+const logo = (src, cls) => el('img', { src, alt: 'Torro', className: cls });
 const title = el('div', { className: 'doc' }), seg = el('div', { className: 'seg' });
-const nav = el('div', { id: 'nav' }, logo('horizontal-putih.svg', 'brand'), title, seg);
+const nav = el('div', { id: 'nav' }, el('div', { className: 'brand', textContent: 'Torro' }), title, seg);
 const side = el('div', { id: 'side' });
 const head = $('header'), importBtn = $('#file').parentElement;
 document.body.append(nav, side);
